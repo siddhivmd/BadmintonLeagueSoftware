@@ -38,6 +38,7 @@ e2e tests use the `shuttlex_test` database (`apps/api/.env.test`); migrations ar
 
 - Handlers that send their own body (files, plain-text challenges) use `@SetMetadata(RAW_RESPONSE, true)`; the response interceptor skips them.
 - WhatsApp messages are enqueued with `WhatsAppService.enqueue(tx, …)` inside the event's transaction; only to opted-in owners.
+- Vercel demo (shuttlex-demo.vercel.app, public): `vercel.json` Services (web + api), Neon Postgres. The API build runs `nest build` then `scripts/bundle.mjs` (esbuild to one ESM file; Vercel's runtime can't require() ESM). `main.ts` must not top-level-await bootstrap. Uploads not persisted.
 - Deploy: `docker-compose.prod.yml` + `docs/deploy.md`. Socket.IO uses Redis when `REDIS_URL` is set; clients are websocket-only.
 
 ## Conventions

@@ -11,3 +11,6 @@ apps/api/src/generated/
 !.env.test.example
 apps/api/uploads/
 !.env.production.example
+
+.vercel
+.neon

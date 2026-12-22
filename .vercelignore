@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+**/dist
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.test.example
+!.env.production.example
+.neon
+apps/api/uploads
+apps/api/src/generated
+coverage
