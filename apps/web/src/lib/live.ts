@@ -1,0 +1,138 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { io } from 'socket.io-client'
+import { api, refreshSession, session } from './api'
+import type { DisplayData, LiveSnapshot, Squads } from './types'
+
+export type Connection = 'connecting' | 'live' | 'offline'
+
+/** Difference between the server clock and this device's clock, so every screen counts down alike. */
+let clockOffsetMs = 0
+const noteServerTime = (s: LiveSnapshot) => {
+  clockOffsetMs = new Date(s.serverTime).getTime() - Date.now()
+}
+export const serverNow = () => Date.now() + clockOffsetMs
+
+/** True when a sale, an unsold call or an undo happened, i.e. squads may have changed. */
+const squadsChanged = (old: LiveSnapshot | undefined, s: LiveSnapshot) =>
+  !old || old.counts.sold !== s.counts.sold || old.lastResult?.at !== s.lastResult?.at || old.stage !== s.stage
+
+/**
+ * Follows an auction's socket room. `auth` is either the signed-in user's access token or
+ * a big-screen display token. Older snapshots (lower version) are ignored.
+ */
+function useLiveSocket(auctionId: string | undefined, auth: () => Record<string, unknown>, mode: 'user' | 'display') {
+  const qc = useQueryClient()
+  const [connection, setConnection] = useState<Connection>('connecting')
+  useEffect(() => {
+    if (!auctionId) return
+    const apply = (s: LiveSnapshot) => {
+      noteServerTime(s)
+      const old = qc.getQueryData<LiveSnapshot>(['live', auctionId])
+      if (old && old.version > s.version) return
+      qc.setQueryData(['live', auctionId], s)
+      if (squadsChanged(old, s)) {
+        void qc.invalidateQueries({ queryKey: ['squads', auctionId] })
+        void qc.invalidateQueries({ queryKey: ['pairs', auctionId] })
+      }
+    }
+    // `auth` is called on every (re)connect, so a refreshed access token is picked up.
+    const socket = io('/live', { transports: ['websocket'], auth: (cb) => cb(auth()) })
+    socket.on('connect', async () => {
+      const ack = (await socket.emitWithAck('join', { auctionId })) as { ok: boolean; data?: LiveSnapshot }
+      if (ack.ok && ack.data) {
+        apply(ack.data)
+        setConnection('live')
+      } else {
+        setConnection('offline')
+      }
+    })
+    socket.on('state', apply)
+    // The server ends a user's socket when its access token expires: refresh, then reconnect.
+    let expired = false
+    socket.on('session_expired', () => {
+      expired = true
+    })
+    socket.on('disconnect', async (reason) => {
+      setConnection(reason === 'io server disconnect' ? 'offline' : 'connecting')
+      if (reason === 'io server disconnect' && expired && mode === 'user') {
+        expired = false
+        if (await refreshSession()) socket.connect()
+      }
+    })
+    socket.on('connect_error', async (err) => {
+      setConnection('offline')
+      // Access tokens are short-lived: refresh once, then retry. A dead display link stays offline.
+      if (mode === 'user' && err.message === 'UNAUTHENTICATED' && (await refreshSession())) socket.connect()
+    })
+    return () => {
+      socket.disconnect()
+    }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- auth is read on each connect
+  }, [auctionId, qc, mode])
+  return connection
+}
+
+/** Live auction state for a signed-in user: loaded over HTTP, then kept current by socket pushes. */
+export function useLive(auctionId: string) {
+  const qc = useQueryClient()
+  const query = useQuery({
+    queryKey: ['live', auctionId],
+    queryFn: async () => {
+      const s = await api.get<LiveSnapshot>(`/auctions/${auctionId}/live`)
+      noteServerTime(s)
+      return s
+    },
+    enabled: !!auctionId,
+  })
+  const connection = useLiveSocket(auctionId, () => ({ token: session.getAccessToken() }), 'user')
+  return { ...query, snapshot: query.data, connection, setSnapshot: (s: LiveSnapshot) => qc.setQueryData(['live', auctionId], s) }
+}
+
+/** Each team's bought players; refetched automatically when a sale or undo happens. */
+export function useSquads(auctionId: string) {
+  return useQuery({ queryKey: ['squads', auctionId], queryFn: () => api.get<Squads>(`/auctions/${auctionId}/squads`), enabled: !!auctionId })
+}
+
+/** The big screen: no login, only the secret display token. */
+export function useDisplay(token: string) {
+  const qc = useQueryClient()
+  const query = useQuery({
+    queryKey: ['display', token],
+    queryFn: async () => {
+      const d = await api.get<DisplayData>(`/display/${encodeURIComponent(token)}`)
+      noteServerTime(d.snapshot)
+      qc.setQueryData(['live', d.snapshot.auctionId], d.snapshot)
+      qc.setQueryData(['squads', d.snapshot.auctionId], d.squads)
+      return d
+    },
+    retry: false,
+    staleTime: Infinity,
+  })
+  const auctionId = query.data?.snapshot.auctionId
+  const connection = useLiveSocket(auctionId, () => ({ displayToken: token }), 'display')
+  const live = useQuery({ queryKey: ['live', auctionId], queryFn: () => query.data!.snapshot, enabled: false, initialData: query.data?.snapshot })
+  // The squads query refetches over the public display endpoint when a sale invalidates it.
+  const squads = useQuery({
+    queryKey: ['squads', auctionId],
+    queryFn: async () => (await api.get<DisplayData>(`/display/${encodeURIComponent(token)}`)).squads,
+    enabled: !!auctionId,
+    initialData: query.data?.squads,
+  })
+  return { ...query, venue: query.data?.venue ?? null, snapshot: live.data, squads: squads.data, connection }
+}
+
+/** Milliseconds left on the clock, re-rendering several times a second while it runs. */
+export function useCountdown(s: LiveSnapshot | undefined) {
+  const [, setTick] = useState(0)
+  const running = !!s?.lot && !s.paused && !!s.timerEndsAt
+  useEffect(() => {
+    if (!running) return
+    const t = setInterval(() => setTick((n) => n + 1), 200)
+    return () => clearInterval(t)
+  }, [running])
+  if (!s?.lot) return null
+  if (s.paused) return s.pausedRemainingMs ?? 0
+  if (!s.timerEndsAt) return null
+  return Math.max(0, new Date(s.timerEndsAt).getTime() - serverNow())
+}

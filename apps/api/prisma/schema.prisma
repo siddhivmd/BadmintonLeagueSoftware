@@ -1,0 +1,510 @@
+// Badminton Player Auction — schema.
+// Phase 1: users & roles, auctions (rules/config), owners, players.
+// Phase 2: live engine (lots, bids) and the purse ledger.
+// Phase 4: doubles pairs, registration payments, prizes.
+// Money is stored as whole rupees (Int).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  AUCTIONEER
+  OWNER
+}
+
+enum AuctionStage {
+  SETUP
+  ELITE
+  NORMAL
+  UNSOLD_ROUND
+  COMPLETED
+}
+
+enum PlayerCategory {
+  ELITE
+  NORMAL
+}
+
+enum PlayerBatch {
+  A
+  B
+}
+
+enum PlayerStatus {
+  AVAILABLE
+  SOLD
+  UNSOLD
+  WITHDRAWN
+}
+
+enum AuctionMode {
+  CLASSIC
+  OWNERS_CHOOSE
+}
+
+enum LotPick {
+  ELITE
+  NORMAL
+  PAIR
+}
+
+enum LotResult {
+  OPEN
+  SOLD
+  UNSOLD
+  CANCELLED
+  /// A sale that was reversed later
+  UNDONE
+}
+
+enum PurseTxType {
+  OPENING
+  PURCHASE
+  REFUND
+  ADJUSTMENT
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  OTHER
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  PROFESSIONAL
+}
+
+enum TshirtSize {
+  XS
+  S
+  M
+  L
+  XL
+  XXL
+  XXXL
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique @db.VarChar(254)
+  passwordHash String    @map("password_hash")
+  name         String    @db.VarChar(120)
+  role         UserRole
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owners              Owner[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  familyId  String    @map("family_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  userAgent String?   @map("user_agent") @db.VarChar(300)
+  ip        String?   @db.VarChar(64)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+// Used for "forgot password" and for the first-login link admins send to new accounts.
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+/// One auction event with all of its rules. Expected counts are targets that the
+/// readiness check compares against; they are never auto-corrected.
+model Auction {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String       @db.VarChar(120)
+  venue       String?      @db.VarChar(200)
+  scheduledAt DateTime?    @map("scheduled_at") @db.Timestamptz(3)
+  stage       AuctionStage @default(SETUP)
+  currency    String       @default("INR") @db.VarChar(3)
+
+  expectedOwners  Int @default(6) @map("expected_owners")
+  expectedPlayers Int @default(66) @map("expected_players")
+  expectedElite   Int @default(6) @map("expected_elite")
+  expectedNormal  Int @default(60) @map("expected_normal")
+  expectedBatchA  Int @default(24) @map("expected_batch_a")
+  expectedBatchB  Int @default(30) @map("expected_batch_b")
+
+  defaultPurse     Int  @default(100000) @map("default_purse")
+  eliteBasePrice   Int  @default(10000) @map("elite_base_price")
+  normalBasePrice  Int  @default(2000) @map("normal_base_price")
+  /// [{ "upTo": 10000, "step": 500 }, { "upTo": null, "step": 1000 }]
+  bidIncrements    Json @map("bid_increments")
+  countdownSeconds Int  @default(30) @map("countdown_seconds")
+  extensionSeconds Int  @default(10) @map("extension_seconds")
+
+  maxElitePerOwner    Int         @default(1) @map("max_elite_per_owner")
+  batchAPerOwner      Int         @default(4) @map("batch_a_per_owner")
+  maxPlayersPerOwner  Int         @default(11) @map("max_players_per_owner")
+  maxPairsPerOwner    Int         @default(5) @map("max_pairs_per_owner")
+  enforcePurseReserve Boolean     @default(true) @map("enforce_purse_reserve")
+  unsoldSecondRound   Boolean     @default(true) @map("unsold_second_round")
+  autoPairing         Boolean     @default(false) @map("auto_pairing")
+  /// CLASSIC: Elite round, then random Normal draw. OWNERS_CHOOSE: owners take turns choosing the next lot.
+  mode                AuctionMode @default(CLASSIC)
+  /// OWNERS_CHOOSE: position in the owner rotation (owners by createdAt) whose turn is next.
+  turnIndex           Int         @default(0) @map("turn_index")
+  registrationFee     Int         @default(5000) @map("registration_fee")
+
+  // Live state. The timer is a deadline; clients count down against it.
+  currentLotId      String?   @unique @map("current_lot_id") @db.Uuid
+  timerEndsAt       DateTime? @map("timer_ends_at") @db.Timestamptz(3)
+  pausedRemainingMs Int?      @map("paused_remaining_ms")
+  /// Bumped on every live change so clients can drop stale snapshots.
+  liveVersion       Int       @default(0) @map("live_version")
+  startedAt         DateTime? @map("started_at") @db.Timestamptz(3)
+  /// Secret for the read-only big-screen link. null = no link. Rotating it cuts off old screens.
+  displayToken      String?   @unique @map("display_token") @db.VarChar(64)
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(3)
+
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owners               Owner[]
+  players              Player[]
+  auditLogs            AuditLog[]
+  lots                 Lot[]                 @relation("AuctionLots")
+  currentLot           Lot?                  @relation("CurrentLot", fields: [currentLotId], references: [id], onDelete: SetNull)
+  transactions         PurseTransaction[]
+  pairs                PairEntry[]
+  registrationPayments RegistrationPayment[]
+  prizes               Prize[]
+  whatsappMessages     WhatsAppMessage[]
+
+  @@map("auctions")
+}
+
+model Owner {
+  id            String      @id @default(uuid()) @db.Uuid
+  auctionId     String      @map("auction_id") @db.Uuid
+  userId        String      @map("user_id") @db.Uuid
+  teamName      String      @map("team_name") @db.VarChar(80)
+  mobile        String?     @db.VarChar(20)
+  photoUrl      String?     @map("photo_url") @db.VarChar(300)
+  logoUrl       String?     @map("logo_url") @db.VarChar(300)
+  /// Purse allocated in setup.
+  purse         Int
+  /// Money left. Set from the purse when the auction starts; only changes together with a ledger row.
+  balance       Int         @default(0)
+  tshirtSize    TshirtSize? @map("tshirt_size")
+  tshirtQty     Int         @default(1) @map("tshirt_qty")
+  /// The owner agreed to receive WhatsApp updates. Nothing is sent without it.
+  whatsappOptIn Boolean     @default(false) @map("whatsapp_opt_in")
+  notes         String?     @db.VarChar(1000)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  auction              Auction               @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  players              Player[]
+  bids                 Bid[]
+  leadingLots          Lot[]                 @relation("LotLeader")
+  wonLots              Lot[]                 @relation("LotWinner")
+  pickedLots           Lot[]                 @relation("LotPickedBy")
+  transactions         PurseTransaction[]
+  pairs                PairEntry[]
+  registrationPayments RegistrationPayment[]
+  prizes               Prize[]
+  whatsappMessages     WhatsAppMessage[]
+
+  @@unique([auctionId, userId])
+  @@unique([auctionId, teamName])
+  @@index([userId])
+  @@map("owners")
+}
+
+/// Category (Elite/Normal) and batch (A/B) are independent dimensions.
+model Player {
+  id            String         @id @default(uuid()) @db.Uuid
+  auctionId     String         @map("auction_id") @db.Uuid
+  number        Int
+  name          String         @db.VarChar(120)
+  photoUrl      String?        @map("photo_url") @db.VarChar(300)
+  mobile        String?        @db.VarChar(20)
+  gender        Gender?
+  skillLevel    SkillLevel?    @map("skill_level")
+  city          String?        @db.VarChar(80)
+  category      PlayerCategory
+  batch         PlayerBatch
+  /// null = use the auction's default base price for the category
+  basePrice     Int?           @map("base_price")
+  status        PlayerStatus   @default(AVAILABLE)
+  soldToOwnerId String?        @map("sold_to_owner_id") @db.Uuid
+  soldPrice     Int?           @map("sold_price")
+  soldAt        DateTime?      @map("sold_at") @db.Timestamptz(3)
+  notes         String?        @db.VarChar(1000)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  auction      Auction            @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  soldTo       Owner?             @relation(fields: [soldToOwnerId], references: [id], onDelete: Restrict)
+  lots         Lot[]
+  secondInLots Lot[]              @relation("LotSecondPlayer")
+  transactions PurseTransaction[]
+  pairMember   PairMember?
+
+  @@unique([auctionId, number])
+  @@unique([auctionId, mobile])
+  @@index([auctionId, category, status])
+  @@index([auctionId, batch])
+  @@index([soldToOwnerId])
+  @@map("players")
+}
+
+/// One turn of a player on the block.
+model Lot {
+  id              String       @id @default(uuid()) @db.Uuid
+  auctionId       String       @map("auction_id") @db.Uuid
+  playerId        String       @map("player_id") @db.Uuid
+  /// Pair lots only: the second player, sold together with the first.
+  secondPlayerId  String?      @map("second_player_id") @db.Uuid
+  /// OWNERS_CHOOSE: what was chosen and by which team (null when the auctioneer drew the lot).
+  pick            LotPick?
+  pickedByOwnerId String?      @map("picked_by_owner_id") @db.Uuid
+  stage           AuctionStage
+  basePrice       Int          @map("base_price")
+  currentBid      Int?         @map("current_bid")
+  leaderOwnerId   String?      @map("leader_owner_id") @db.Uuid
+  result          LotResult    @default(OPEN)
+  winnerOwnerId   String?      @map("winner_owner_id") @db.Uuid
+  finalPrice      Int?         @map("final_price")
+  openedById      String?      @map("opened_by_id") @db.Uuid
+  openedAt        DateTime     @default(now()) @map("opened_at") @db.Timestamptz(3)
+  closedAt        DateTime?    @map("closed_at") @db.Timestamptz(3)
+
+  auction      Auction            @relation("AuctionLots", fields: [auctionId], references: [id], onDelete: Cascade)
+  currentOf    Auction?           @relation("CurrentLot")
+  player       Player             @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  secondPlayer Player?            @relation("LotSecondPlayer", fields: [secondPlayerId], references: [id], onDelete: Cascade)
+  pickedBy     Owner?             @relation("LotPickedBy", fields: [pickedByOwnerId], references: [id], onDelete: SetNull)
+  leader       Owner?             @relation("LotLeader", fields: [leaderOwnerId], references: [id], onDelete: Restrict)
+  winner       Owner?             @relation("LotWinner", fields: [winnerOwnerId], references: [id], onDelete: Restrict)
+  bids         Bid[]
+  transactions PurseTransaction[]
+
+  @@index([auctionId, openedAt])
+  @@index([playerId])
+  @@index([secondPlayerId])
+  @@map("lots")
+}
+
+/// Bids are public within the auction (shown on the big screen).
+model Bid {
+  id         String   @id @default(uuid()) @db.Uuid
+  lotId      String   @map("lot_id") @db.Uuid
+  ownerId    String   @map("owner_id") @db.Uuid
+  amount     Int
+  /// The owner themself or the auctioneer bidding on their behalf.
+  placedById String   @map("placed_by_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  lot   Lot   @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  owner Owner @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@unique([lotId, amount])
+  @@index([ownerId])
+  @@map("bids")
+}
+
+/// Purse ledger. Private: an owner sees only their own rows (enforced in the API and by RLS).
+model PurseTransaction {
+  id           String      @id @default(uuid()) @db.Uuid
+  auctionId    String      @map("auction_id") @db.Uuid
+  ownerId      String      @map("owner_id") @db.Uuid
+  type         PurseTxType
+  /// Signed: negative = money out of the purse.
+  amount       Int
+  balanceAfter Int         @map("balance_after")
+  playerId     String?     @map("player_id") @db.Uuid
+  lotId        String?     @map("lot_id") @db.Uuid
+  reason       String?     @db.VarChar(300)
+  createdById  String?     @map("created_by_id") @db.Uuid
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  auction Auction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  owner   Owner   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  player  Player? @relation(fields: [playerId], references: [id], onDelete: SetNull)
+  lot     Lot?    @relation(fields: [lotId], references: [id], onDelete: SetNull)
+
+  @@index([auctionId, ownerId, createdAt])
+  @@map("purse_transactions")
+}
+
+/// A doubles pair: two players bought by the same team.
+model PairEntry {
+  id          String   @id @default(uuid()) @db.Uuid
+  auctionId   String   @map("auction_id") @db.Uuid
+  ownerId     String   @map("owner_id") @db.Uuid
+  name        String?  @db.VarChar(60)
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  auction Auction      @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  owner   Owner        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members PairMember[]
+
+  @@index([auctionId, ownerId])
+  @@map("pairs")
+}
+
+/// playerId is unique: a player can be in at most one pair.
+model PairMember {
+  pairId   String @map("pair_id") @db.Uuid
+  playerId String @unique @map("player_id") @db.Uuid
+
+  pair   PairEntry @relation(fields: [pairId], references: [id], onDelete: Cascade)
+  player Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([pairId, playerId])
+  @@map("pair_members")
+}
+
+/// Registration fee payments, recorded by hand. Never deleted: a mistake is voided with a reason.
+/// Private: an owner sees only their own rows (enforced in the API and by RLS). No card details.
+model RegistrationPayment {
+  id           String        @id @default(uuid()) @db.Uuid
+  auctionId    String        @map("auction_id") @db.Uuid
+  ownerId      String        @map("owner_id") @db.Uuid
+  amount       Int
+  method       PaymentMethod
+  /// Receipt / UPI transaction id. Never a card number.
+  reference    String?       @db.VarChar(80)
+  paidAt       DateTime      @map("paid_at") @db.Timestamptz(3)
+  note         String?       @db.VarChar(300)
+  recordedById String?       @map("recorded_by_id") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  voidedAt     DateTime?     @map("voided_at") @db.Timestamptz(3)
+  voidReason   String?       @map("void_reason") @db.VarChar(300)
+  voidedById   String?       @map("voided_by_id") @db.Uuid
+
+  auction Auction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  owner   Owner   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([auctionId, ownerId])
+  @@map("registration_payments")
+}
+
+/// Prizes go to teams. ownerId is null until the prize is awarded.
+model Prize {
+  id          String    @id @default(uuid()) @db.Uuid
+  auctionId   String    @map("auction_id") @db.Uuid
+  position    Int
+  title       String    @db.VarChar(80)
+  amount      Int?
+  description String?   @db.VarChar(500)
+  ownerId     String?   @map("owner_id") @db.Uuid
+  awardedAt   DateTime? @map("awarded_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  auction Auction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  owner   Owner?  @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@index([auctionId, position])
+  @@map("prizes")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  auctionId  String?  @map("auction_id") @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String   @db.VarChar(80)
+  entityType String   @map("entity_type") @db.VarChar(60)
+  entityId   String?  @map("entity_id") @db.VarChar(60)
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  auction Auction? @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+
+  @@index([auctionId, createdAt])
+  @@index([actorId])
+  @@map("audit_logs")
+}
+
+enum WhatsAppStatus {
+  TEST // test mode: recorded, never sent
+  SKIPPED // not sent: no mobile number or no opt-in
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+/// Outbox of WhatsApp Cloud API template messages. Rows are written in the same transaction as
+/// the event (sale, payment) and sent afterwards by WhatsAppService. Admin-only.
+model WhatsAppMessage {
+  id                String         @id @default(uuid()) @db.Uuid
+  auctionId         String?        @map("auction_id") @db.Uuid
+  ownerId           String?        @map("owner_id") @db.Uuid
+  toNumber          String?        @map("to_number") @db.VarChar(20)
+  template          String         @db.VarChar(80)
+  language          String         @default("en") @db.VarChar(10)
+  params            Json
+  /// What the message says, for the admin log (the template text lives at Meta).
+  preview           String         @db.VarChar(500)
+  status            WhatsAppStatus
+  attempts          Int            @default(0)
+  nextAttemptAt     DateTime?      @map("next_attempt_at") @db.Timestamptz(3)
+  providerMessageId String?        @unique @map("provider_message_id") @db.VarChar(128)
+  error             String?        @db.VarChar(500)
+  createdById       String?        @map("created_by_id") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sentAt            DateTime?      @map("sent_at") @db.Timestamptz(3)
+
+  auction Auction? @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  owner   Owner?   @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@index([auctionId, createdAt])
+  @@index([status, nextAttemptAt])
+  @@map("whatsapp_messages")
+}

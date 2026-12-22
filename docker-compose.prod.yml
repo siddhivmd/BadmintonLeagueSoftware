@@ -1,0 +1,96 @@
+# Production-style stack on one host: Postgres, Redis, migrations, 2 API replicas, nginx + web app.
+#   cp .env.production.example .env.production   # fill in real secrets
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+# For several hosts use managed Postgres/Redis and STORAGE_DRIVER=s3 (local uploads live in one volume).
+name: shuttlex
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: "3000"
+  DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD:?}@postgres:5432/shuttlex
+  REDIS_URL: redis://redis:6379
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?}
+  JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+  REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
+  WEB_ORIGIN: ${WEB_ORIGIN:?}
+  TRUST_PROXY: ${TRUST_PROXY:-1}
+  UPLOAD_DIR: /app/apps/api/uploads
+  STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_REGION: ${S3_REGION:-}
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+  S3_PREFIX: ${S3_PREFIX:-}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  WHATSAPP_MODE: ${WHATSAPP_MODE:-test}
+  WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+  WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+  WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+  WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+  WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-v23.0}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: shuttlex
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init-prod.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shuttlex"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  # Applies database migrations, then exits. Demo data (optional):
+  #   docker compose -f docker-compose.prod.yml --env-file .env.production run --rm -e ALLOW_DEMO_SEED=true migrate npx prisma db seed
+  migrate:
+    build: { context: ., dockerfile: infra/docker/api.Dockerfile, target: build }
+    image: shuttlex-api-build
+    environment:
+      NODE_ENV: production
+      DIRECT_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/shuttlex
+    command: ["npx", "prisma", "migrate", "deploy"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: { context: ., dockerfile: infra/docker/api.Dockerfile, target: runtime }
+    image: shuttlex-api
+    restart: unless-stopped
+    environment: *api-env
+    volumes:
+      - uploads:/app/apps/api/uploads
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    deploy:
+      replicas: 2
+
+  web:
+    build: { context: ., dockerfile: infra/docker/web.Dockerfile }
+    image: shuttlex-web
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  uploads:

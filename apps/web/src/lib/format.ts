@@ -1,0 +1,27 @@
+import type { AuctionMode, Category, PlayerStatus, Role, SkillLevel, Stage } from './types'
+
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
+export const money = (n: number | null | undefined) => (n == null ? '—' : inr.format(n))
+
+export const ROLE_LABELS: Record<Role, string> = { ADMIN: 'Admin', AUCTIONEER: 'Auctioneer', OWNER: 'Owner' }
+
+export const STAGE_LABELS: Record<Stage, string> = {
+  SETUP: 'Setup',
+  ELITE: 'Elite auction',
+  NORMAL: 'Normal auction',
+  UNSOLD_ROUND: 'Unsold round',
+  COMPLETED: 'Completed',
+}
+
+/** Owners-choose auctions run one main round (stored as NORMAL) over every player. */
+export const stageLabel = (stage: Stage, mode?: AuctionMode) => (mode === 'OWNERS_CHOOSE' && stage === 'NORMAL' ? 'Main round' : STAGE_LABELS[stage])
+
+export const CATEGORY_LABELS: Record<Category, string> = { ELITE: 'Elite', NORMAL: 'Normal' }
+export const STATUS_LABELS: Record<PlayerStatus, string> = { AVAILABLE: 'Available', SOLD: 'Sold', UNSOLD: 'Unsold', WITHDRAWN: 'Withdrawn' }
+export const SKILL_LABELS: Record<SkillLevel, string> = { BEGINNER: 'Beginner', INTERMEDIATE: 'Intermediate', ADVANCED: 'Advanced', PROFESSIONAL: 'Professional' }
+export const TSHIRT_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
+
+export const dateTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
+
+/** Only same-site relative paths are allowed as post-login redirects (no open redirects). */
+export const safeNext = (next: string | null) => (next && next.startsWith('/') && !next.startsWith('//') ? next : '/')

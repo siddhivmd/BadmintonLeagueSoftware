@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+coverage/
+*.tsbuildinfo
+apps/api/src/generated/
+.DS_Store
+*.log
+!.env.test.example
+apps/api/uploads/
+!.env.production.example
