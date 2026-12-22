@@ -24,9 +24,11 @@ export function SquadCard({ team, rules, highlight, color }: { team: SquadTeam; 
         <span className={cn(full && 'font-semibold text-green-700 dark:text-green-400')}>
           {team.counts.players} of {rules.maxPlayersPerOwner} players
         </span>
-        <span>
-          {team.counts.batchA} of {rules.batchAPerOwner} Batch A
-        </span>
+        {rules.batchAPerOwner > 0 && (
+          <span>
+            {team.counts.batchA} of {rules.batchAPerOwner} Batch A
+          </span>
+        )}
         <span>{team.counts.elite} Elite</span>
         <span className="ml-auto">Spent {money(team.spent)}</span>
       </p>

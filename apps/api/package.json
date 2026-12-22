@@ -25,6 +25,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "data:save": "node scripts/data-bundle.mjs save",
+    "data:restore": "node scripts/data-bundle.mjs restore",
     "db:reset": "prisma migrate reset --force && prisma db seed"
   },
   "dependencies": {

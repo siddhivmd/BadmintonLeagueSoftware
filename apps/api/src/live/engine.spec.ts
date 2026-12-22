@@ -41,6 +41,13 @@ describe('bidBlocker', () => {
   it('blocks a fifth Batch A player', () => {
     expect(bidBlocker(cfg, { players: 4, elite: 0, batchA: 4 }, 100000, normalA, 2000)?.code).toBe('BATCH_A_LIMIT');
   });
+  it('has no Batch A limit when the rule is 0', () => {
+    const none = { ...cfg, batchAPerOwner: 0 };
+    expect(bidBlocker(none, empty, 100_000, { category: 'ELITE', batch: 'A' }, 15_000)).toBeNull();
+    expect(bidBlocker(none, { players: 5, elite: 1, batchA: 5 }, 100_000, normalA, 2000)).toBeNull();
+    expect(bidBlocker(none, { players: 10, elite: 1, batchA: 0 }, 100_000, normalB, 2000)).toBeNull();
+  });
+
   it('keeps places free for the Batch A players still needed', () => {
     // 7 bought, none from Batch A: 4 places left and all 4 are needed for Batch A.
     expect(bidBlocker(cfg, { players: 7, elite: 0, batchA: 0 }, 100000, normalB, 2000)?.code).toBe('BATCH_A_NEEDED');

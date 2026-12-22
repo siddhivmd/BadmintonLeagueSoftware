@@ -14,3 +14,9 @@ apps/api/uploads/
 
 .vercel
 .neon
+
+# Real player files: only the encrypted data/league-data.enc is committed (docs/another-pc.md)
+data/*
+!data/league-data.enc
+/*.pdf
+/*.docx

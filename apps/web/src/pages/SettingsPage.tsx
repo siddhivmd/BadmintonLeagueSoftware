@@ -140,7 +140,7 @@ function SettingsForm({ auction }: { auction: Auction }) {
           ]}
         />
         {num('maxElitePerOwner', 'Max Elite players per owner')}
-        {num('batchAPerOwner', 'Batch A players each owner must buy')}
+        {num('batchAPerOwner', 'Batch A players each owner must buy (0 = no rule)')}
         {num('maxPlayersPerOwner', 'Max players per owner', undefined, 1)}
         {num('maxPairsPerOwner', 'Max doubles pairs per owner', form.maxPairsPerOwner * 2 > form.maxPlayersPerOwner ? `⚠ Needs ${form.maxPairsPerOwner * 2} players` : undefined, 1)}
         {toggle('enforcePurseReserve', 'Keep purse for remaining slots', 'A bid is refused if the owner could no longer fill their squad at base price')}

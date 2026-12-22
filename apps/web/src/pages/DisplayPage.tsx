@@ -100,24 +100,47 @@ export function DisplayPage() {
   )
 }
 
-/** Room bidding: the screen shows only what has been sold and what each team has left. */
+const SHOW_BIDS_KEY = 'shuttlex.display.showBids'
+const readShowBids = () => {
+  try {
+    return localStorage.getItem(SHOW_BIDS_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+/** Room bidding: the player being bid on (can be hidden on this screen), what has been sold and what each team has left. */
 function SalesBoard({ s, squads, connection }: { s: LiveSnapshot; squads: Squads | undefined; connection: Connection }) {
-  const sales = latestSales(squads).slice(0, 6)
+  const [showBids, setShowBids] = useState(readShowBids)
+  const bidding = showBids && !!s.lot
+  const sales = latestSales(squads).slice(0, bidding ? 4 : 6)
+  const toggleBids = () => {
+    setShowBids(!showBids)
+    try {
+      localStorage.setItem(SHOW_BIDS_KEY, showBids ? 'off' : 'on')
+    } catch {
+      // Private mode: the choice lasts until the page is reloaded.
+    }
+  }
   const many = s.teams.length > 8
   return (
     <Screen>
       <header className="flex items-center gap-5 px-8 pb-5 pt-6">
         <h1 className="min-w-0 flex-1 truncate font-tv text-4xl font-bold uppercase">{s.name}</h1>
         {connection !== 'live' && <span className="shrink-0 animate-pulse rounded-full bg-amber-500/20 px-3 py-1 text-sm font-bold text-amber-300">RECONNECTING</span>}
+        <button type="button" onClick={toggleBids} className={SCREEN_BUTTON}>
+          {showBids ? 'Hide bids' : 'Show bids'}
+        </button>
         <FullscreenButton />
       </header>
+      {bidding && <NowBidding s={s} />}
       <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-8 px-8 pb-8">
         <section className="flex min-h-0 flex-col">
           <h2 className="mb-3 font-tv text-2xl font-bold uppercase text-gold">Latest sales</h2>
           {sales.length === 0 ? (
             <p className="flex flex-1 items-center justify-center rounded-[18px] bg-stage-panel font-tv text-4xl font-bold uppercase text-indigo-200/80">{s.stage === 'SETUP' ? 'The auction starts soon' : 'No sales yet'}</p>
           ) : (
-            <ol className="grid min-h-0 flex-1 grid-rows-[2fr_repeat(5,minmax(0,1fr))] gap-2">
+            <ol className={cn('grid min-h-0 flex-1 gap-2', bidding ? 'grid-rows-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))]' : 'grid-rows-[2fr_repeat(5,minmax(0,1fr))]')}>
               {sales.map((p, i) =>
                 i === 0 ? (
                   <li key={p.id} className="sale-new flex min-h-0 items-center gap-6 rounded-2xl bg-gold p-4 pr-7 text-stage">
@@ -156,6 +179,33 @@ function SalesBoard({ s, squads, connection }: { s: LiveSnapshot; squads: Squads
   )
 }
 
+/** The player on the block with the highest bid so far, updated on every bid. */
+function NowBidding({ s }: { s: LiveSnapshot }) {
+  const lot = s.lot!
+  const players = lot.secondPlayer ? [lot.player, lot.secondPlayer] : [lot.player]
+  return (
+    <section aria-label="Now bidding" className="mx-8 mb-6 flex h-[27vh] shrink-0 items-center gap-7 rounded-2xl border-2 border-gold bg-stage-panel p-4 pr-8">
+      {players.map((p) => (
+        <PlayerPhoto key={p.id} player={p} className="aspect-square h-full shrink-0" />
+      ))}
+      <div className="min-w-0 flex-1">
+        <p className="font-tv text-[clamp(1.1rem,1.4vw,2rem)] font-bold uppercase text-gold">Now bidding</p>
+        <h2 className="line-clamp-2 font-tv text-[clamp(2rem,3.8vw,5.25rem)] font-extrabold uppercase leading-[0.95]">{players.map((p) => p.name).join(' & ')}</h2>
+        <p className="mt-2 text-[clamp(1rem,1.2vw,1.75rem)] text-indigo-200/80">Base price {money(lot.basePrice)}</p>
+      </div>
+      <div key={lot.currentBid} className="sale-new max-w-[38%] shrink-0 text-right">
+        <p className="font-tv text-[clamp(3rem,5.6vw,7.75rem)] font-extrabold leading-none text-gold">{lot.currentBid === null ? 'No bids yet' : money(lot.currentBid)}</p>
+        {lot.leaderTeamName && (
+          <p className="mt-2 flex items-center justify-end gap-3 font-tv text-[clamp(1.4rem,2.3vw,3.25rem)] font-bold uppercase leading-tight">
+            <span aria-hidden="true" style={{ backgroundColor: teamColor(s.teams, lot.leaderOwnerId) }} className="size-[0.6em] shrink-0 rounded-[3px]" />
+            <span className="truncate">{lot.leaderTeamName}</span>
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function Count({ n, label, gold }: { n: string | number; label: string; gold?: boolean }) {
   return (
     <span className="shrink-0 text-sm text-indigo-200/80">
@@ -167,6 +217,8 @@ function Count({ n, label, gold }: { n: string | number; label: string; gold?: b
 function Screen({ children }: { children: React.ReactNode }) {
   return <div className="flex h-dvh flex-col overflow-hidden bg-stage text-white">{children}</div>
 }
+
+const SCREEN_BUTTON = 'shrink-0 rounded-lg border border-white/20 px-3 py-1.5 text-sm text-slate-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-gold'
 
 function FullscreenButton() {
   const [full, setFull] = useState(false)
@@ -180,7 +232,7 @@ function FullscreenButton() {
     <button
       type="button"
       onClick={() => void document.documentElement.requestFullscreen()}
-      className="rounded-lg border border-white/20 px-3 py-1.5 text-sm text-slate-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-gold"
+      className={SCREEN_BUTTON}
     >
       Full screen
     </button>

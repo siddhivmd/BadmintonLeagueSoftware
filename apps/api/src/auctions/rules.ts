@@ -125,10 +125,10 @@ export function readinessChecks(a: RuleConfig, c: ReadinessCounts): Check[] {
     add(
       'rule.batchA',
       c.batchA >= neededA,
-      `Enough Batch A players for every owner to buy ${a.batchAPerOwner}`,
+      a.batchAPerOwner > 0 ? `Enough Batch A players for every owner to buy ${a.batchAPerOwner}` : 'No Batch A rule: teams may buy any number',
       `Each owner must buy ${a.batchAPerOwner} Batch A players (${neededA} in total) but only ${c.batchA} are registered`,
     );
-    if (c.batchA > neededA) {
+    if (a.batchAPerOwner > 0 && c.batchA > neededA) {
       checks.push({
         key: 'rule.batchA.extra',
         level: 'warning',

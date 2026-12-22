@@ -416,7 +416,7 @@ function OwnerDashboard({ auction }: { auction: Auction }) {
         <Stat
           label="Squad"
           value={`${team?.counts.players ?? 0} / ${rules?.maxPlayersPerOwner ?? '—'}`}
-          sub={team ? (team.needs.batchA > 0 ? `${team.needs.batchA} more Batch A needed` : 'Batch A done') : undefined}
+          sub={team ? (team.needs.batchA > 0 ? `${team.needs.batchA} more Batch A needed` : squads.data?.rules.batchAPerOwner ? 'Batch A done' : undefined) : undefined}
         />
       </div>
 

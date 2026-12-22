@@ -121,7 +121,7 @@ function Results({ auction }: { auction: Auction }) {
   const tallest = Math.max(...bars.map((b) => b.x), 1)
   const checks = [
     { label: `Every team has ${rules.maxPlayersPerOwner} players`, ok: teams.filter((t) => t.needs.places === 0).length },
-    { label: `Every team has ${rules.batchAPerOwner} Batch A players`, ok: teams.filter((t) => t.needs.batchA === 0).length },
+    ...(rules.batchAPerOwner > 0 ? [{ label: `Every team has ${rules.batchAPerOwner} Batch A players`, ok: teams.filter((t) => t.needs.batchA === 0).length }] : []),
     // Only meaningful when the players' match types are known.
     ...(teams.some((t) => t.players.some((p) => p.profile?.plays?.length)) ? [{ label: `Every team can field a full tie (${TIE.map((m) => m.key).join(', ')})`, ok: teams.filter((t) => bestLineup(t.players).covered === TIE.length).length }] : []),
   ]

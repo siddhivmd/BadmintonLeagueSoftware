@@ -6,9 +6,9 @@ Every name, logo and record here is fictional demo data.
 ## Quick start
 Requires Node 22+ and Docker Desktop.
 ```
-npm install
-cp apps/api/.env.example apps/api/.env          # set JWT_ACCESS_SECRET
+cp apps/api/.env.example apps/api/.env          # set JWT_ACCESS_SECRET; must exist before npm install
 cp apps/api/.env.test.example apps/api/.env.test
+npm install
 npm run db:up
 cd apps/api && npx prisma migrate deploy && npx prisma db seed && cd ../..
 npm run dev:api      # terminal 1

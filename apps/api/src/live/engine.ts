@@ -62,7 +62,8 @@ export function bidBlocker(cfg: EngineConfig, squad: Squad, balance: number, lot
     return { code: 'ELITE_LIMIT', message: `Already has ${cfg.maxElitePerOwner} Elite player${cfg.maxElitePerOwner === 1 ? '' : 's'}` };
   }
   const batchA = players.filter((p) => p.batch === 'A').length;
-  if (batchA > 0 && squad.batchA + batchA > cfg.batchAPerOwner) {
+  // 0 = the auction has no Batch A rule.
+  if (cfg.batchAPerOwner > 0 && batchA > 0 && squad.batchA + batchA > cfg.batchAPerOwner) {
     return { code: 'BATCH_A_LIMIT', message: `Already has ${cfg.batchAPerOwner} Batch A players` };
   }
   // Places left after this lot must still fit the Batch A players the team is required to buy.
