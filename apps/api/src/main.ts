@@ -18,4 +18,9 @@ async function bootstrap() {
   app.enableShutdownHooks();
   await app.listen(env().port);
 }
-await bootstrap();
+// Not awaited at the top level: hosts such as Vercel load this module and wait for it to
+// finish before they let the server listen.
+bootstrap().catch((err: unknown) => {
+  console.error(err);
+  process.exit(1);
+});
