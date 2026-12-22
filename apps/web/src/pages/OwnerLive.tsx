@@ -6,7 +6,7 @@ import { TeamDot, teamColor } from '../components/TeamMark'
 import { Avatar, Card, cn } from '../components/ui'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { CATEGORY_LABELS, money, shortMoney } from '../lib/format'
+import { GRADE_LABELS, money, playerGroup, shortMoney } from '../lib/format'
 import { useCountdown, useSquads } from '../lib/live'
 import { bestLineup, fills, pairsFor, playCodes, TIE } from '../lib/squad'
 import type { LiveSnapshot, LiveTeam, Player } from '../lib/types'
@@ -100,7 +100,7 @@ export function OwnerLive({ s, team, auctionId, bid, turn }: { s: LiveSnapshot; 
                 <li key={p.id} className="flex items-center gap-2 text-[13px]">
                   <Star on={watch.ids.includes(p.id)} name={p.name} onClick={() => watch.toggle(p.id)} />
                   <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
-                  <span className="text-slate-500">{[playCodes(p).join('/'), p.batch].filter(Boolean).join(' · ')}</span>
+                  <span className="text-slate-500">{[playCodes(p).join('/'), p.grade ? GRADE_LABELS[p.grade] : p.batch].filter(Boolean).join(' · ')}</span>
                   <span className="w-12 text-right">{shortMoney(p.effectiveBasePrice)}</span>
                 </li>
               ))}
@@ -144,7 +144,7 @@ function Lot({ s, squad, watched, onWatch }: { s: LiveSnapshot; squad: Parameter
           <div key={p.id} className="mb-3 flex gap-3.5">
             {p.photoUrl ? <img src={p.photoUrl} alt="" className="h-24 w-20 shrink-0 rounded-[10px] object-cover" /> : <Avatar name={p.name} size="lg" />}
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] text-slate-500">{[`Player #${p.number}`, CATEGORY_LABELS[p.category], `Batch ${p.batch}`, `Base ${money(lot.basePrice)}`].join(' · ')}</p>
+              <p className="text-[13px] text-slate-500">{[`Player #${p.number}`, playerGroup(p), `Base ${money(lot.basePrice)}`].join(' · ')}</p>
               <h2 className="text-2xl font-extrabold leading-tight tracking-tight">{p.name}</h2>
               <p className="text-[13px] text-slate-600 dark:text-slate-300">
                 {[p.profile?.age && `Age ${p.profile.age}`, p.profile?.rank && `State rank #${p.profile.rank}`, p.profile?.record && `${p.profile.record} W–L`, p.profile?.plays?.join(', ')].filter(Boolean).join(' · ')}

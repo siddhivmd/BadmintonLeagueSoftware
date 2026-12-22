@@ -76,11 +76,15 @@ async function restore() {
   const { rows } = await db.query('SELECT (SELECT count(*) FROM users)::int + (SELECT count(*) FROM auctions)::int AS n');
   if (rows[0].n > 0) throw new Error('This database already has data. Restore only into an empty database, so nothing is overwritten.');
   for (const t of TABLES) {
+    if (!tables[t]?.length) continue;
     const list = `[${tables[t].join(',')}]`;
+    // Only the columns in the file: newer columns get their default, so older files still restore.
+    const cols = Object.keys(JSON.parse(tables[t][0]));
+    const names = cols.map((c) => `"${c}"`).join(', ');
     if (t === 'auctions') {
-      await db.query(`INSERT INTO auctions SELECT (json_populate_record(x, '{"current_lot_id":null}')).* FROM json_populate_recordset(NULL::auctions, $1::json) x`, [list]);
+      await db.query(`INSERT INTO auctions (${names}) SELECT ${cols.map((c) => (c === 'current_lot_id' ? 'NULL' : `"${c}"`)).join(', ')} FROM json_populate_recordset(NULL::auctions, $1::json) x`, [list]);
     } else {
-      await db.query(`INSERT INTO "${t}" SELECT * FROM json_populate_recordset(NULL::"${t}", $1::json)`, [list]);
+      await db.query(`INSERT INTO "${t}" (${names}) SELECT ${names} FROM json_populate_recordset(NULL::"${t}", $1::json)`, [list]);
     }
   }
   await db.query('UPDATE auctions a SET current_lot_id = x.current_lot_id FROM json_populate_recordset(NULL::auctions, $1::json) x WHERE x.id = a.id AND x.current_lot_id IS NOT NULL', [`[${tables.auctions.join(',')}]`]);

@@ -6,10 +6,10 @@ import { effectiveBasePrice, type IncrementTier } from '../auctions/rules.js';
 import { AuditService } from '../audit/audit.service.js';
 import { isStaff, type AuthUser } from '../common/auth/types.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
-import { bidBlocker, currentTurn, nextBidAmount, splitPrice } from './engine.js';
+import { bidBlocker, currentTurn, firstGrade, nextBidAmount, splitPrice } from './engine.js';
 import type { AdjustPurseDto, BidDto, ChooseLotDto, OpenLotDto, StartAuctionDto, UndoSaleDto } from './live.dto.js';
 import { LiveGateway } from './live.gateway.js';
-import { loadSquads, poolWhere } from './live-state.service.js';
+import { loadSquads, loadWheel, poolWhere } from './live-state.service.js';
 import { WhatsAppService } from '../whatsapp/whatsapp.service.js';
 
 type LockedAuction = Auction & { currentLot: (Lot & { player: Player; secondPlayer: Player | null }) | null };
@@ -88,6 +88,8 @@ export class LiveService {
       if (a.currentLot) throw conflict('LOT_OPEN', `${lotName(a.currentLot)} is still on the block`);
       if (a.mode === 'OWNERS_CHOOSE' && a.stage === 'NORMAL') throw conflict('OWNERS_CHOOSE', 'In this auction the owner whose turn it is chooses the next lot');
 
+      if (a.stage === 'ELITE' && a.eliteWheel) throw conflict('USE_WHEEL', 'Elite players are shared out with the wheel in this auction');
+
       let player: Player | null;
       if (dto.playerId) {
         if (a.stage !== 'ELITE') throw new BadRequestException({ code: 'RANDOM_ONLY', message: 'Players in this round are drawn at random' });
@@ -96,7 +98,8 @@ export class LiveService {
       } else if (a.stage === 'ELITE') {
         player = await tx.player.findFirst({ where: pool, orderBy: { number: 'asc' } });
       } else {
-        const ids = await tx.player.findMany({ where: pool, select: { id: true } });
+        const waiting = await tx.player.findMany({ where: pool, select: { id: true, grade: true } });
+        const ids = a.stage === 'NORMAL' ? firstGrade(waiting) : waiting;
         player = ids.length ? await tx.player.findUnique({ where: { id: ids[randomInt(ids.length)].id } }) : null;
       }
       if (!player) throw conflict('POOL_EMPTY', 'No players left in this round. Move to the next stage.');
@@ -116,6 +119,44 @@ export class LiveService {
         entityId: player.id,
         metadata: { lotId: lot.id, stage: a.stage, name: player.name, basePrice: lot.basePrice, picked: !!dto.playerId },
       });
+    });
+  }
+
+  /**
+   * Elite wheel: gives the next Elite player to a random team that has none yet, free of charge.
+   * A player who owns a team goes straight to it. The draw is final here; screens only replay it.
+   */
+  async spin(actor: AuthUser, auctionId: string) {
+    return this.mutate(actor, auctionId, async (tx, a) => {
+      const wheel = await loadWheel(tx, a);
+      if (!wheel) throw conflict('NO_WHEEL', 'The Elite wheel is not running');
+      const player = wheel.next;
+      if (!player) throw conflict('POOL_EMPTY', 'Every Elite player has a team. Move to the next stage.');
+      const own = player.ownTeamId;
+      if (!own && !wheel.ownerIds.length) throw conflict('NO_TEAM', 'Every team already has its Elite players');
+      const ownerId = own ?? wheel.ownerIds[randomInt(wheel.ownerIds.length)];
+      const owner = await tx.owner.findUniqueOrThrow({ where: { id: ownerId } });
+      // Price 0: only the squad rules can refuse (e.g. two Elite players who own the same team).
+      const blocker = bidBlocker({ ...a, enforcePurseReserve: false }, (await loadSquads(tx, auctionId))(ownerId), owner.balance, player, 0);
+      if (blocker) throw new ConflictException({ code: blocker.code, message: `${owner.teamName} cannot take ${player.name}: ${blocker.message}` });
+
+      const now = new Date();
+      const lot = await tx.lot.create({
+        data: { auctionId, playerId: player.id, stage: a.stage, basePrice: 0, finalPrice: 0, result: 'SOLD', winnerOwnerId: ownerId, wheelOwnerIds: wheel.ownerIds, openedById: actor.id, openedAt: now, closedAt: now },
+      });
+      await tx.purseTransaction.create({
+        data: { auctionId, ownerId, type: 'PURCHASE', amount: 0, balanceAfter: owner.balance, playerId: player.id, lotId: lot.id, reason: own ? 'Elite: own team' : 'Elite wheel', createdById: actor.id },
+      });
+      await tx.player.update({ where: { id: player.id }, data: { status: 'SOLD', soldToOwnerId: ownerId, soldPrice: 0, soldAt: now } });
+      await this.audit.log(tx, {
+        auctionId,
+        actorId: actor.id,
+        action: 'lot.wheel',
+        entityType: 'player',
+        entityId: player.id,
+        metadata: { lotId: lot.id, name: player.name, ownerId, teamName: owner.teamName, ownTeam: !!own, wheelOwnerIds: wheel.ownerIds },
+      });
+      await this.whatsapp.enqueue(tx, { auctionId, ownerId, template: 'player_sold', params: { player: player.name, team: owner.teamName, price: 0, balance: owner.balance }, actorId: actor.id });
     });
   }
 

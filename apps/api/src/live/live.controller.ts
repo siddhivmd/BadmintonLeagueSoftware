@@ -47,6 +47,15 @@ export class LiveController {
     return this.state.snapshot(auctionId);
   }
 
+  /** Elite wheel: gives the next Elite player to a random team (or to the team they own). */
+  @Post('live/spin')
+  @HttpCode(200)
+  @Roles('ADMIN', 'AUCTIONEER')
+  async spin(@CurrentUser() user: AuthUser, @Param('auctionId', ParseUUIDPipe) auctionId: string) {
+    await this.live.spin(user, auctionId);
+    return this.state.snapshot(auctionId);
+  }
+
   /** Owners-choose: the owner whose turn it is (or staff for them) picks Elite, Normal or a pair. */
   @Post('live/choose')
   @HttpCode(200)

@@ -28,6 +28,7 @@ const RULE_FIELDS = [
   'unsoldSecondRound',
   'mode',
   'roomBidding',
+  'eliteWheel',
   'autoPairing',
   'registrationFee',
 ] as const;

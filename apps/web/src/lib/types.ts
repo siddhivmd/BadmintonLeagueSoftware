@@ -2,6 +2,8 @@ export type Role = 'ADMIN' | 'AUCTIONEER' | 'OWNER'
 export type Stage = 'SETUP' | 'ELITE' | 'NORMAL' | 'UNSOLD_ROUND' | 'COMPLETED'
 export type Category = 'ELITE' | 'NORMAL'
 export type Batch = 'A' | 'B'
+/** Order of the main round: A+, then A, then B. */
+export type Grade = 'A_PLUS' | 'A' | 'B'
 export type PlayerStatus = 'AVAILABLE' | 'SOLD' | 'UNSOLD' | 'WITHDRAWN'
 export type Gender = 'MALE' | 'FEMALE' | 'OTHER'
 export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'PROFESSIONAL'
@@ -54,6 +56,8 @@ export interface AuctionSettings {
   mode: AuctionMode
   /** true: owners bid aloud and staff enter the bids (no clock). false: owners bid on their own devices. */
   roomBidding: boolean
+  /** CLASSIC: Elite players are shared out by a random wheel, without bidding. */
+  eliteWheel: boolean
   autoPairing: boolean
   registrationFee: number
 }
@@ -98,6 +102,8 @@ export interface Player {
   city: string | null
   category: Category
   batch: Batch
+  grade: Grade | null
+  ownTeamId: string | null
   basePrice: number | null
   effectiveBasePrice: number
   status: PlayerStatus
@@ -174,6 +180,7 @@ export interface LivePlayer {
   photoUrl: string | null
   category: Category
   batch: Batch
+  grade: Grade | null
   gender: Gender | null
   skillLevel: SkillLevel | null
   city: string | null
@@ -213,6 +220,10 @@ export interface LiveSnapshot {
   countdownSeconds: number
   extensionSeconds: number
   poolRemaining: number
+  /** Main round with graded players: the grade being drawn now. */
+  group: { grade: Grade; remaining: number } | null
+  /** Elite wheel round: who is next and which teams are on the wheel (none when the player owns a team). */
+  wheel: { next: (LivePlayer & { ownTeamId: string | null }) | null; ownerIds: string[]; remaining: number } | null
   counts: { total: number; available: number; sold: number; unsold: number; withdrawn: number }
   lot: {
     id: string
@@ -236,6 +247,9 @@ export interface LiveSnapshot {
     secondPlayer: { id: string; number: number; name: string; photoUrl: string | null } | null
     teamName: string | null
     price: number | null
+    ownerId: string | null
+    /** Elite wheel: the teams that were on it ([] = own team). null = a normal lot. */
+    wheelOwnerIds: string[] | null
     at: string
   } | null
   teams: LiveTeam[]

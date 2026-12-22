@@ -1,4 +1,4 @@
-import type { AuctionMode, Category, PlayerStatus, Role, SkillLevel, Stage } from './types'
+import type { AuctionMode, Batch, Category, Grade, PlayerStatus, Role, SkillLevel, Stage } from './types'
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
 export const money = (n: number | null | undefined) => (n == null ? '—' : inr.format(n))
@@ -25,6 +25,11 @@ export const STAGE_LABELS: Record<Stage, string> = {
 export const stageLabel = (stage: Stage, mode?: AuctionMode) => (mode === 'OWNERS_CHOOSE' && stage === 'NORMAL' ? 'Main round' : STAGE_LABELS[stage])
 
 export const CATEGORY_LABELS: Record<Category, string> = { ELITE: 'Elite', NORMAL: 'Normal' }
+export const GRADE_LABELS: Record<Grade, string> = { A_PLUS: 'A+', A: 'A', B: 'B' }
+/** How a player is described: their grade when the auction uses grades, otherwise category and batch. */
+export const playerGroup = (p: { category: Category; batch: Batch; grade: Grade | null }) => (p.grade ? (p.category === 'ELITE' ? 'Elite' : `Category ${GRADE_LABELS[p.grade]}`) : `${CATEGORY_LABELS[p.category]} · Batch ${p.batch}`)
+/** A price of 0 only comes from the Elite wheel. */
+export const priceText = (n: number | null) => (n === 0 ? 'Elite draw' : money(n))
 export const STATUS_LABELS: Record<PlayerStatus, string> = { AVAILABLE: 'Available', SOLD: 'Sold', UNSOLD: 'Unsold', WITHDRAWN: 'Withdrawn' }
 export const SKILL_LABELS: Record<SkillLevel, string> = { BEGINNER: 'Beginner', INTERMEDIATE: 'Intermediate', ADVANCED: 'Advanced', PROFESSIONAL: 'Professional' }
 export const TSHIRT_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const

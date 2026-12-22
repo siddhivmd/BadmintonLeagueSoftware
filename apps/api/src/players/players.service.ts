@@ -65,6 +65,7 @@ export class PlayersService {
 
   async create(actor: AuthUser, auction: Auction, dto: CreatePlayerDto) {
     const player = await this.prisma.$transaction(async (tx) => {
+      await this.assertOwnTeam(tx, auction.id, dto);
       const [p] = await this.insert(tx, auction.id, [dto]);
       await this.audit.log(tx, {
         auctionId: auction.id,
@@ -83,6 +84,7 @@ export class PlayersService {
     const player = await this.prisma.$transaction(async (tx) => {
       const current = await this.find(tx, auction.id, id);
       this.assertEditable(current, dto);
+      await this.assertOwnTeam(tx, auction.id, dto);
       const updated = await tx.player.update({ where: { id }, data: dto });
       await this.audit.log(tx, {
         auctionId: auction.id,
@@ -198,6 +200,12 @@ export class PlayersService {
       }
     }
     return created;
+  }
+
+  private async assertOwnTeam(tx: Tx, auctionId: string, dto: Pick<UpdatePlayerDto, 'ownTeamId'>) {
+    if (dto.ownTeamId && !(await tx.owner.findFirst({ where: { id: dto.ownTeamId, auctionId }, select: { id: true } }))) {
+      throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Choose a team from this auction' });
+    }
   }
 
   private assertEditable(p: Player, dto: Partial<UpdatePlayerDto>) {

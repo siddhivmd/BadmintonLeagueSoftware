@@ -1,7 +1,7 @@
 import { OrgLogo } from './Logo'
 import { teamColor } from './TeamMark'
 import { Avatar, Card, cn } from './ui'
-import { CATEGORY_LABELS, money } from '../lib/format'
+import { playerGroup, money } from '../lib/format'
 import type { Squads, SquadTeam } from '../lib/types'
 
 /** One team's squad: what they spent, who they bought, and what they still need. */
@@ -44,7 +44,7 @@ export function SquadCard({ team, rules, highlight, color }: { team: SquadTeam; 
                   <span className="text-slate-500">#{p.number}</span> {p.name}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {CATEGORY_LABELS[p.category]} · Batch {p.batch}
+                  {playerGroup(p)}
                 </p>
               </div>
               <span className="text-sm font-semibold tabular-nums">{money(p.price)}</span>

@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Auction, Prisma } from '../generated/prisma/client.js';
 import type { IncrementTier } from '../auctions/rules.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
-import { bidBlocker, currentTurn, maxBid, nextBidAmount, type Squad } from './engine.js';
+import { bidBlocker, currentTurn, firstGrade, maxBid, nextBidAmount, wheelTeams, type Squad } from './engine.js';
 
 /** Player fields that are safe to show to everyone in the auction (no mobile number). */
 export const PUBLIC_PLAYER = {
@@ -12,6 +12,7 @@ export const PUBLIC_PLAYER = {
   photoUrl: true,
   category: true,
   batch: true,
+  grade: true,
   gender: true,
   skillLevel: true,
   city: true,
@@ -67,6 +68,21 @@ export async function loadSquads(db: Tx | PrismaService, auctionId: string) {
 }
 
 /**
+ * The next Elite wheel draw: players who own a team first (they go straight to it), then by
+ * number. `ownerIds` are the teams on the wheel. null when this round has no wheel.
+ */
+export async function loadWheel(db: Tx | PrismaService, a: Auction) {
+  if (!a.eliteWheel || a.mode !== 'CLASSIC' || a.stage !== 'ELITE') return null;
+  const [players, owners, squadOf] = await Promise.all([
+    db.player.findMany({ where: poolWhere(a.id, 'ELITE')!, orderBy: { number: 'asc' }, select: { ...PUBLIC_PLAYER, ownTeamId: true } }),
+    db.owner.findMany({ where: { auctionId: a.id }, orderBy: { createdAt: 'asc' }, select: { id: true } }),
+    loadSquads(db, a.id),
+  ]);
+  const next = players.find((p) => p.ownTeamId) ?? players[0] ?? null;
+  return { next, ownerIds: next?.ownTeamId ? [] : wheelTeams(a, owners, squadOf).map((o) => o.id), remaining: players.length };
+}
+
+/**
  * Builds the public live view of an auction. The same snapshot goes to staff, owners and
  * (later) the big screen, so it holds nothing private: no mobiles, no ledger rows.
  */
@@ -91,7 +107,7 @@ export class LiveStateService {
     if (!auction) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Auction not found' });
 
     const pool = poolWhere(auctionId, auction.stage, auction.mode);
-    const [owners, squadOf, byStatus, poolRemaining, last, availableByCategory] = await Promise.all([
+    const [owners, squadOf, byStatus, poolRemaining, last, availableByCategory, grades, wheel] = await Promise.all([
       this.prisma.owner.findMany({
         where: { auctionId },
         orderBy: { createdAt: 'asc' },
@@ -110,7 +126,10 @@ export class LiveStateService {
         },
       }),
       this.prisma.player.groupBy({ by: ['category'], where: { auctionId, status: 'AVAILABLE' }, _count: true }),
+      auction.stage === 'NORMAL' && auction.mode === 'CLASSIC' ? this.prisma.player.findMany({ where: pool!, select: { grade: true } }) : Promise.resolve([]),
+      loadWheel(this.prisma, auction),
     ]);
+    const group = firstGrade(grades);
 
     const tiers = auction.bidIncrements as unknown as IncrementTier[];
     const lot = auction.currentLot;
@@ -146,6 +165,9 @@ export class LiveStateService {
       countdownSeconds: auction.countdownSeconds,
       extensionSeconds: auction.extensionSeconds,
       poolRemaining,
+      /** Main round with graded players: the grade being drawn now. */
+      group: group[0]?.grade ? { grade: group[0].grade, remaining: group.length } : null,
+      wheel,
       counts: {
         total: byStatus.reduce((n, r) => n + r._count, 0),
         available: count('AVAILABLE'),
@@ -174,6 +196,9 @@ export class LiveStateService {
         secondPlayer: last.secondPlayer,
         teamName: last.winner?.teamName ?? null,
         price: last.finalPrice,
+        ownerId: last.winnerOwnerId,
+        /** Elite wheel: the teams that were on it ([] = own team). null = sold by bidding. */
+        wheelOwnerIds: last.wheelOwnerIds as string[] | null,
         at: last.closedAt,
       },
       teams: owners.map((o) => {

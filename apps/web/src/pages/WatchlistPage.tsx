@@ -3,7 +3,7 @@ import { Star } from '../components/bits'
 import { Avatar, Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../components/ui'
 import { api, errorMessage } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { money, STATUS_LABELS } from '../lib/format'
+import { money, playerGroup, STATUS_LABELS } from '../lib/format'
 import { playCodes } from '../lib/squad'
 import type { Player } from '../lib/types'
 import { useAuction } from '../lib/useAuction'
@@ -34,7 +34,7 @@ export function WatchlistPage() {
                 <Avatar name={p.name} src={p.photoUrl} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{p.name}</span>
-                  <span className="text-xs text-slate-500">{[playCodes(p).join(', '), `Batch ${p.batch}`, p.profile?.club].filter(Boolean).join(' · ')}</span>
+                  <span className="text-xs text-slate-500">{[playCodes(p).join(', '), playerGroup(p), p.profile?.club].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span>{money(p.soldPrice ?? p.effectiveBasePrice)}</span>
                 <Badge tone={p.status === 'SOLD' ? 'green' : p.status === 'AVAILABLE' ? 'neutral' : 'amber'}>{STATUS_LABELS[p.status]}</Badge>

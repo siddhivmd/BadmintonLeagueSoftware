@@ -6,7 +6,7 @@ import { Button, Card, EmptyState, ErrorState, LoadingState, PageHeader, Paginat
 import { useToast } from '../components/toast'
 import { describe } from '../lib/audit'
 import { api, errorMessage } from '../lib/api'
-import { CATEGORY_LABELS, dateTime, money } from '../lib/format'
+import { playerGroup, dateTime, money } from '../lib/format'
 import { useSquads } from '../lib/live'
 import type { AuditLog, Player } from '../lib/types'
 import { useAuction } from '../lib/useAuction'
@@ -18,7 +18,7 @@ const TABS = [
 ] as const
 
 const tone = (action: string) =>
-  action === 'lot.sell' ? 'font-semibold text-green-700 dark:text-green-400' : /undo|unsold|cancel|remove/.test(action) ? 'font-semibold text-red-700 dark:text-red-400' : /start|pause|resume|stage|open|choose/.test(action) ? 'font-semibold' : ''
+  action === 'lot.sell' || action === 'lot.wheel' ? 'font-semibold text-green-700 dark:text-green-400' : /undo|unsold|cancel|remove/.test(action) ? 'font-semibold text-red-700 dark:text-red-400' : /start|pause|resume|stage|open|choose/.test(action) ? 'font-semibold' : ''
 
 /** Every sale on the left, the full audit trail on the right. */
 export function ActivityPage() {
@@ -89,7 +89,7 @@ function Lots({ auctionId }: { auctionId: string }) {
                   </Link>
                 </td>
                 <td className="px-4 py-2.5 text-slate-500">
-                  {CATEGORY_LABELS[p.category]} · {p.batch}
+                  {playerGroup(p)}
                 </td>
                 {tab === 'SOLD' ? (
                   <>

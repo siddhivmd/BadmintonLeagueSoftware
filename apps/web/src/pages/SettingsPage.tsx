@@ -143,6 +143,7 @@ function SettingsForm({ auction }: { auction: Auction }) {
         {num('batchAPerOwner', 'Batch A players each owner must buy (0 = no rule)')}
         {num('maxPlayersPerOwner', 'Max players per owner', undefined, 1)}
         {num('maxPairsPerOwner', 'Max doubles pairs per owner', form.maxPairsPerOwner * 2 > form.maxPlayersPerOwner ? `⚠ Needs ${form.maxPairsPerOwner * 2} players` : undefined, 1)}
+        {form.mode === 'CLASSIC' && toggle('eliteWheel', 'Elite players by spinning wheel', 'No bidding and no cost: each team gets a random Elite player. A player who owns a team goes to that team.')}
         {toggle('enforcePurseReserve', 'Keep purse for remaining slots', 'A bid is refused if the owner could no longer fill their squad at base price')}
         {toggle('unsoldSecondRound', 'Second round for unsold players', 'Unsold players come back at the end')}
         {toggle('autoPairing', 'Automatic doubles pairing', 'Off: the admin creates pairs after the auction')}
@@ -213,7 +214,7 @@ function pickSettings(a: Auction): AuctionSettings {
   const keys: (keyof AuctionSettings)[] = [
     'name', 'venue', 'scheduledAt', 'expectedOwners', 'expectedPlayers', 'expectedElite', 'expectedNormal', 'expectedBatchA', 'expectedBatchB',
     'defaultPurse', 'eliteBasePrice', 'normalBasePrice', 'bidIncrements', 'countdownSeconds', 'extensionSeconds', 'maxElitePerOwner',
-    'batchAPerOwner', 'maxPlayersPerOwner', 'maxPairsPerOwner', 'enforcePurseReserve', 'unsoldSecondRound', 'mode', 'roomBidding', 'autoPairing', 'registrationFee',
+    'batchAPerOwner', 'maxPlayersPerOwner', 'maxPairsPerOwner', 'enforcePurseReserve', 'unsoldSecondRound', 'mode', 'roomBidding', 'eliteWheel', 'autoPairing', 'registrationFee',
   ]
   return Object.fromEntries(keys.map((k) => [k, (rest as Record<string, unknown>)[k]])) as unknown as AuctionSettings
 }

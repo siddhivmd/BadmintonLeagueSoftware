@@ -4,7 +4,7 @@ import { Stat } from '../components/bits'
 import { teamInitials } from '../components/TeamMark'
 import { Badge, Card, ErrorState, LoadingState, PageHeader, cn } from '../components/ui'
 import { api, errorMessage } from '../lib/api'
-import { CATEGORY_LABELS, dateTime, money, SKILL_LABELS, STATUS_LABELS } from '../lib/format'
+import { dateTime, money, playerGroup, SKILL_LABELS, STATUS_LABELS } from '../lib/format'
 import { playCodes } from '../lib/squad'
 import type { Player } from '../lib/types'
 
@@ -49,8 +49,7 @@ export function PlayerPage() {
             </div>
           )}
           <div className="mt-3 flex flex-wrap gap-1.5">
-            <Badge tone="blue">{CATEGORY_LABELS[p.category]}</Badge>
-            <Badge>Batch {p.batch}</Badge>
+            <Badge tone="blue">{playerGroup(p)}</Badge>
             <Badge tone={p.status === 'SOLD' ? 'green' : p.status === 'AVAILABLE' ? 'neutral' : 'amber'}>{STATUS_LABELS[p.status]}</Badge>
           </div>
           <dl className="mt-2 divide-y divide-slate-100 text-[13px] dark:divide-slate-800">

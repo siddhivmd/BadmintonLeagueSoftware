@@ -6,9 +6,9 @@ import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, ErrorSta
 import { useToast } from '../components/toast'
 import { api, ApiError, errorMessage } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { CATEGORY_LABELS, money, SKILL_LABELS, STATUS_LABELS } from '../lib/format'
+import { CATEGORY_LABELS, money, playerGroup, SKILL_LABELS, STATUS_LABELS } from '../lib/format'
 import { playCodes } from '../lib/squad'
-import type { Batch, Category, Gender, Player, PlayerStatus, SkillLevel } from '../lib/types'
+import type { Batch, Category, Gender, Grade, Owner, Player, PlayerStatus, SkillLevel } from '../lib/types'
 import { useAuction } from '../lib/useAuction'
 
 const STATUS_TONE: Record<PlayerStatus, 'green' | 'neutral' | 'amber' | 'red'> = { AVAILABLE: 'neutral', SOLD: 'green', UNSOLD: 'amber', WITHDRAWN: 'red' }
@@ -194,7 +194,7 @@ export function PlayersPage() {
                       <td className="hidden whitespace-nowrap px-4 py-3 lg:table-cell">{playCodes(p).join(', ') || '—'}</td>
                       <td className="px-4 py-3">
                         <span className={cn('whitespace-nowrap', p.category === 'ELITE' && 'font-semibold')}>
-                          {CATEGORY_LABELS[p.category]} · {p.batch}
+                          {p.grade ? playerGroup(p) : `${CATEGORY_LABELS[p.category]} · ${p.batch}`}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums">
@@ -204,7 +204,7 @@ export function PlayersPage() {
                       <td className="whitespace-nowrap px-4 py-3">
                         {p.status === 'SOLD' && p.soldTo ? (
                           <>
-                            <span className="block font-semibold text-green-700 dark:text-green-400">Sold {money(p.soldPrice)}</span>
+                            <span className="block font-semibold text-green-700 dark:text-green-400">{p.soldPrice === 0 ? 'Elite draw' : `Sold ${money(p.soldPrice)}`}</span>
                             <span className="block text-xs text-slate-500">{p.soldTo.teamName}</span>
                           </>
                         ) : (
@@ -280,6 +280,8 @@ function PlayerForm({ auctionId, player, defaults, onClose, onSaved }: PlayerFor
     name: player?.name ?? '',
     category: (player?.category ?? 'NORMAL') as Category,
     batch: (player?.batch ?? 'A') as Batch,
+    grade: (player?.grade ?? '') as Grade | '',
+    ownTeamId: player?.ownTeamId ?? '',
     basePrice: player?.basePrice != null ? String(player.basePrice) : '',
     mobile: player?.mobile ?? '',
     gender: (player?.gender ?? '') as Gender | '',
@@ -288,6 +290,7 @@ function PlayerForm({ auctionId, player, defaults, onClose, onSaved }: PlayerFor
     notes: player?.notes ?? '',
     status: (player?.status === 'WITHDRAWN' ? 'WITHDRAWN' : 'AVAILABLE') as 'AVAILABLE' | 'WITHDRAWN',
   })
+  const teams = useQuery({ queryKey: ['owners', auctionId], queryFn: () => api.get<Owner[]>(`/auctions/${auctionId}/owners`) })
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value })
@@ -305,7 +308,7 @@ function PlayerForm({ auctionId, player, defaults, onClose, onSaved }: PlayerFor
       skillLevel: form.skillLevel || null,
       city: form.city,
       notes: form.notes,
-      ...(sold ? {} : { category: form.category, batch: form.batch, basePrice: form.basePrice ? Number(form.basePrice) : null }),
+      ...(sold ? {} : { category: form.category, batch: form.batch, grade: form.grade || null, ownTeamId: form.ownTeamId || null, basePrice: form.basePrice ? Number(form.basePrice) : null }),
       ...(lockedStatus ? {} : { status: form.status }),
     }
     try {
@@ -342,6 +345,8 @@ function PlayerForm({ auctionId, player, defaults, onClose, onSaved }: PlayerFor
         <div className="grid grid-cols-2 gap-4">
           <Select label="Category" value={form.category} onChange={set('category')} disabled={sold} options={[{ value: 'ELITE', label: 'Elite' }, { value: 'NORMAL', label: 'Normal' }]} />
           <Select label="Batch" value={form.batch} onChange={set('batch')} disabled={sold} options={[{ value: 'A', label: 'Batch A' }, { value: 'B', label: 'Batch B' }]} />
+          <Select label="Bidding order" value={form.grade} onChange={set('grade')} disabled={sold} options={[{ value: '', label: 'None (random)' }, { value: 'A_PLUS', label: 'A+ (first)' }, { value: 'A', label: 'A (second)' }, { value: 'B', label: 'B (third)' }]} />
+          <Select label="Owner of team" value={form.ownTeamId} onChange={set('ownTeamId')} disabled={sold || !teams.data} options={[{ value: '', label: 'Not an owner' }, ...(teams.data ?? []).map((t) => ({ value: t.id, label: t.teamName }))]} />
           <Input
             label="Base price (₹)"
             type="number"

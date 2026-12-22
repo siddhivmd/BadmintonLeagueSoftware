@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { io } from 'socket.io-client'
 import { api, refreshSession, session } from './api'
@@ -22,6 +22,61 @@ export const serverNow = () => Date.now() + clockOffsetMs
 const squadsChanged = (old: LiveSnapshot | undefined, s: LiveSnapshot) =>
   !old || old.counts.sold !== s.counts.sold || old.lastResult?.at !== s.lastResult?.at || old.stage !== s.stage
 
+export type Sale = NonNullable<LiveSnapshot['lastResult']>
+
+/** How long every screen shows the wheel turning before it shows the result. */
+export const WHEEL_SPIN_MS = 7000
+
+const held = new Map<string, { snapshot: LiveSnapshot; timer: ReturnType<typeof setTimeout> }>()
+
+/**
+ * Stores a newer snapshot. A draw from the Elite wheel is held back until the wheel has stopped,
+ * so purses, team lists and "latest sales" cannot give the result away early.
+ */
+function applySnapshot(qc: QueryClient, s: LiveSnapshot) {
+  noteServerTime(s)
+  const id = s.auctionId
+  const show = (next: LiveSnapshot) => {
+    const old = qc.getQueryData<LiveSnapshot>(['live', id])
+    qc.setQueryData(['live', id], next)
+    if (squadsChanged(old, next)) {
+      void qc.invalidateQueries({ queryKey: ['squads', id] })
+      void qc.invalidateQueries({ queryKey: ['pairs', id] })
+    }
+  }
+  const old = qc.getQueryData<LiveSnapshot>(['live', id])
+  if (old && old.version > s.version) return
+  const waiting = held.get(id)
+  if (waiting) {
+    if (waiting.snapshot.version > s.version) return
+    if (waiting.snapshot.lastResult?.at === s.lastResult?.at) {
+      waiting.snapshot = s
+      return
+    }
+    clearTimeout(waiting.timer)
+    held.delete(id)
+    qc.setQueryData(['spin', id], null)
+  }
+  const r = s.lastResult
+  if (old && r && (r.wheelOwnerIds?.length ?? 0) > 1 && r.at > (old.lastResult?.at ?? '')) {
+    const timer = setTimeout(() => {
+      const done = held.get(id)
+      held.delete(id)
+      if (done) show(done.snapshot)
+      qc.setQueryData(['spin', id], null)
+    }, WHEEL_SPIN_MS)
+    held.set(id, { snapshot: s, timer })
+    qc.setQueryData(['spin', id], r)
+    return
+  }
+  show(s)
+}
+
+/** The Elite wheel draw being shown right now, or null. */
+export function useSpin(auctionId: string | undefined) {
+  return useQuery<Sale | null>({ queryKey: ['spin', auctionId], queryFn: () => null, enabled: false, initialData: null }).data
+}
+
 /**
  * Follows an auction's socket room. `auth` is either the signed-in user's access token or
  * a big-screen display token. Older snapshots (lower version) are ignored.
@@ -32,16 +87,7 @@ function useLiveSocket(auctionId: string | undefined, auth: () => Record<string,
   const [presence, setPresence] = useState<Presence | null>(null)
   useEffect(() => {
     if (!auctionId) return
-    const apply = (s: LiveSnapshot) => {
-      noteServerTime(s)
-      const old = qc.getQueryData<LiveSnapshot>(['live', auctionId])
-      if (old && old.version > s.version) return
-      qc.setQueryData(['live', auctionId], s)
-      if (squadsChanged(old, s)) {
-        void qc.invalidateQueries({ queryKey: ['squads', auctionId] })
-        void qc.invalidateQueries({ queryKey: ['pairs', auctionId] })
-      }
-    }
+    const apply = (s: LiveSnapshot) => applySnapshot(qc, s)
     // `auth` is called on every (re)connect, so a refreshed access token is picked up.
     const socket = io('/live', { transports: ['websocket'], auth: (cb) => cb(auth()) })
     socket.on('connect', async () => {
@@ -93,7 +139,7 @@ export function useLive(auctionId: string) {
     enabled: !!auctionId,
   })
   const { connection, presence } = useLiveSocket(auctionId, () => ({ token: session.getAccessToken() }), 'user')
-  return { ...query, snapshot: query.data, connection, presence, setSnapshot: (s: LiveSnapshot) => qc.setQueryData(['live', auctionId], s) }
+  return { ...query, snapshot: query.data, connection, presence, setSnapshot: (s: LiveSnapshot) => applySnapshot(qc, s) }
 }
 
 /** Each team's bought players; refetched automatically when a sale or undo happens. */

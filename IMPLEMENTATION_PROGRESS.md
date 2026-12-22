@@ -128,6 +128,12 @@ All data, names, logos and photos are demo/fictional.
 - Web: turn panel (Elite / Normal / Doubles pair… picker), pair shown on the block, big screen and last result; Pairs column; Settings mode select.
 - Tests: engine unit tests (pair blocker, split, turns); `test/owners-choose.e2e-spec.ts`. Demo: “Demo Owners-Choose Auction” (3 demo owners, 18 demo players).
 
+## Elite wheel, grades and TV animations (22 Dec 2026, on request)
+- Settings: "Elite players by spinning wheel" (`auctions.elite_wheel`, CLASSIC only, locked once started). The Elite round then has no bidding: `POST /auctions/:id/live/spin` gives the next Elite player to a random team that has none, for ₹0. A player with "Owner of team" set goes to that team first, without a spin. Undo sale puts a player back on the wheel.
+- "Bidding order" on a player (`players.grade`): the main round draws A+ first, then A, then B, then players without one.
+- Big screen: wheel with logos, player photo in the middle while bidding, crossed rackets that hit a shuttlecock on each bid, drifting shuttlecocks ("Stop animation" turns them off). All screens hold a wheel result back until the wheel stops.
+- Migration `20261222160000_elite_wheel`. Tests: `test/elite-wheel.e2e-spec.ts`, `engine.spec.ts`.
+
 ## Known gaps / next
 - No email provider: reset/invite emails are logged in development and dropped in production; admins share login links instead.
 - Rate limits are per API instance (not shared through Redis).

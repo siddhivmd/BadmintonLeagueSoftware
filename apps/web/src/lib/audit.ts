@@ -23,6 +23,8 @@ export function describe(l: AuditLog): string {
   switch (l.action) {
     case 'lot.sell':
       return `${m.name} sold to ${m.teamName} for ${money(m.price as number)}`
+    case 'lot.wheel':
+      return m.ownTeam ? `${m.name} (Elite) went to their own team, ${m.teamName}` : `Elite wheel: ${m.name} to ${m.teamName}`
     case 'lot.bid':
       return `${m.teamName} bid ${money(m.amount as number)}${m.onBehalf ? ' (floor)' : ''}`
     case 'lot.undo_bid':

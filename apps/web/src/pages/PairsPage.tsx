@@ -5,7 +5,7 @@ import { useToast } from '../components/toast'
 import { Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Input, LoadingState, PageHeader, Select } from '../components/ui'
 import { api, errorMessage } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { CATEGORY_LABELS, money } from '../lib/format'
+import { playerGroup, money } from '../lib/format'
 import { useSquads } from '../lib/live'
 import type { Pair } from '../lib/types'
 import { useAuction } from '../lib/useAuction'
@@ -107,7 +107,7 @@ export function PairsPage() {
                             <span className="text-slate-500">#{pl.number}</span> {pl.name}
                           </p>
                           <p className="text-xs text-slate-500">
-                            {CATEGORY_LABELS[pl.category]} · Batch {pl.batch} · {money(pl.soldPrice)}
+                            {playerGroup(pl)} · {money(pl.soldPrice)}
                           </p>
                         </div>
                       </div>
@@ -131,7 +131,7 @@ export function PairsPage() {
                 <ul className="space-y-1 text-sm">
                   {free.map((pl) => (
                     <li key={pl.id}>
-                      <span className="text-slate-500">#{pl.number}</span> {pl.name} <span className="text-xs text-slate-500">· Batch {pl.batch}</span>
+                      <span className="text-slate-500">#{pl.number}</span> {pl.name} <span className="text-xs text-slate-500">· {playerGroup(pl)}</span>
                     </li>
                   ))}
                 </ul>

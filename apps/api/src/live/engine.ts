@@ -1,7 +1,7 @@
 /**
  * Pure live-auction rules (no I/O), shared by the bid endpoint, the sale and the live snapshot.
  */
-import type { Auction, PlayerBatch, PlayerCategory } from '../generated/prisma/client.js';
+import type { Auction, PlayerBatch, PlayerCategory, PlayerGrade } from '../generated/prisma/client.js';
 import { incrementFor, type IncrementTier } from '../auctions/rules.js';
 
 export type EngineConfig = Pick<
@@ -92,6 +92,19 @@ export function currentTurn(owners: { players: number }[], turnIndex: number, ma
     if (owners[i].players < maxPlayers) return i;
   }
   return null;
+}
+
+const GRADE_ORDER: (PlayerGrade | null)[] = ['A_PLUS', 'A', 'B', null];
+
+/** Main round: only the first grade that still has players is drawn from (A+, then A, then B, then ungraded). */
+export function firstGrade<T extends { grade: PlayerGrade | null }>(pool: T[]): T[] {
+  const grade = GRADE_ORDER.find((g) => pool.some((p) => p.grade === g));
+  return grade === undefined ? [] : pool.filter((p) => p.grade === grade);
+}
+
+/** Teams that can still take a player from the Elite wheel. */
+export function wheelTeams<T extends { id: string }>(cfg: EngineConfig, owners: T[], squadOf: (id: string) => Squad): T[] {
+  return owners.filter((o) => squadOf(o.id).elite < cfg.maxElitePerOwner && squadOf(o.id).players < cfg.maxPlayersPerOwner);
 }
 
 /** Splits a pair lot's price across its two players (first gets the odd rupee), so squad totals add up. */

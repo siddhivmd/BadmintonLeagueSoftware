@@ -39,6 +39,13 @@ enum PlayerBatch {
   B
 }
 
+/// Order of the main round: A+ first, then A, then B, then players without a grade.
+enum PlayerGrade {
+  A_PLUS
+  A
+  B
+}
+
 enum PlayerStatus {
   AVAILABLE
   SOLD
@@ -191,6 +198,8 @@ model Auction {
   mode                AuctionMode @default(CLASSIC)
   /// true: owners bid aloud and staff enter the bids, with no clock. false: owners bid on their own devices.
   roomBidding         Boolean     @default(true) @map("room_bidding")
+  /// CLASSIC: Elite players are shared out by a random wheel (free of charge) instead of being auctioned.
+  eliteWheel          Boolean     @default(false) @map("elite_wheel")
   /// OWNERS_CHOOSE: position in the owner rotation (owners by createdAt) whose turn is next.
   turnIndex           Int         @default(0) @map("turn_index")
   registrationFee     Int         @default(5000) @map("registration_fee")
@@ -248,7 +257,8 @@ model Owner {
 
   auction              Auction               @relation(fields: [auctionId], references: [id], onDelete: Cascade)
   user                 User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
-  players              Player[]
+  players              Player[]              @relation("PlayerSoldTo")
+  playingOwners        Player[]              @relation("PlayerOwnTeam")
   bids                 Bid[]
   leadingLots          Lot[]                 @relation("LotLeader")
   wonLots              Lot[]                 @relation("LotWinner")
@@ -278,6 +288,9 @@ model Player {
   city          String?        @db.VarChar(80)
   category      PlayerCategory
   batch         PlayerBatch
+  grade         PlayerGrade?
+  /// The team this player owns. On the Elite wheel they go straight to it.
+  ownTeamId     String?        @map("own_team_id") @db.Uuid
   /// null = use the auction's default base price for the category
   basePrice     Int?           @map("base_price")
   status        PlayerStatus   @default(AVAILABLE)
@@ -291,7 +304,8 @@ model Player {
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   auction      Auction            @relation(fields: [auctionId], references: [id], onDelete: Cascade)
-  soldTo       Owner?             @relation(fields: [soldToOwnerId], references: [id], onDelete: Restrict)
+  soldTo       Owner?             @relation("PlayerSoldTo", fields: [soldToOwnerId], references: [id], onDelete: Restrict)
+  ownTeam      Owner?             @relation("PlayerOwnTeam", fields: [ownTeamId], references: [id], onDelete: SetNull)
   lots         Lot[]
   secondInLots Lot[]              @relation("LotSecondPlayer")
   transactions PurseTransaction[]
@@ -302,6 +316,7 @@ model Player {
   @@index([auctionId, category, status])
   @@index([auctionId, batch])
   @@index([soldToOwnerId])
+  @@index([ownTeamId])
   @@map("players")
 }
 
@@ -322,6 +337,8 @@ model Lot {
   result          LotResult    @default(OPEN)
   winnerOwnerId   String?      @map("winner_owner_id") @db.Uuid
   finalPrice      Int?         @map("final_price")
+  /// Elite wheel only: the teams that were on the wheel ([] = went to their own team). null = a normal lot.
+  wheelOwnerIds   Json?        @map("wheel_owner_ids")
   openedById      String?      @map("opened_by_id") @db.Uuid
   openedAt        DateTime     @default(now()) @map("opened_at") @db.Timestamptz(3)
   closedAt        DateTime?    @map("closed_at") @db.Timestamptz(3)

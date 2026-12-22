@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { money } from '../lib/format'
+import type { Sale } from '../lib/live'
 import type { LiveSnapshot } from '../lib/types'
+import { RacketCrest } from './Court'
 import { cn } from './ui'
-
-type Sale = NonNullable<LiveSnapshot['lastResult']>
 
 const SPLASH_MS = 5000
 
@@ -49,6 +49,22 @@ function useNewSale(s: LiveSnapshot) {
 export function SoldSplash({ s }: { s: LiveSnapshot }) {
   const [sale, close] = useNewSale(s)
   if (!sale) return null
+  if (sale.wheelOwnerIds) {
+    const logo = s.teams.find((t) => t.ownerId === sale.ownerId)?.logoUrl
+    return (
+      <div key={sale.at} role="status" onClick={close} className="sold-splash fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center gap-[3vh] bg-stage px-6 text-center text-white">
+        <div className="relative flex aspect-square h-[50vh] max-w-[90vw] items-center justify-center">
+          <RacketCrest hit className="absolute inset-0 size-full" />
+          {sale.player.photoUrl && <img src={sale.player.photoUrl} alt="" className="relative aspect-square h-[66%] rounded-[28px] border-4 border-gold object-cover" />}
+        </div>
+        <p className="break-words font-tv text-[clamp(2rem,8vh,5.5rem)] font-extrabold uppercase leading-none">{sale.player.name}</p>
+        <div className="sold-details flex max-w-full flex-wrap items-center justify-center gap-x-6 gap-y-2 font-tv font-extrabold uppercase leading-none text-gold">
+          {logo && <img src={logo} alt="" className="size-[13vh] rounded-2xl object-cover" />}
+          <p className="text-[clamp(2.25rem,10vh,7rem)]">{sale.teamName}</p>
+        </div>
+      </div>
+    )
+  }
   return (
     <div key={sale.at} role="status" onClick={close} className="sold-splash fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center gap-[3vh] bg-stage px-6 text-center text-white">
       <Gavel className="h-[26vh] max-w-[80vw]" />

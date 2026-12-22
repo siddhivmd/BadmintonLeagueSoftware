@@ -16,7 +16,7 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
-import { Gender, PlayerBatch, PlayerCategory, PlayerStatus, SkillLevel } from '../generated/prisma/enums.js';
+import { Gender, PlayerBatch, PlayerCategory, PlayerGrade, PlayerStatus, SkillLevel } from '../generated/prisma/enums.js';
 import { PartialType } from '@nestjs/swagger';
 import { PaginationQueryDto } from '../common/http/pagination.js';
 import { MOBILE_RULE } from '../owners/owners.dto.js';
@@ -28,6 +28,10 @@ export class CreatePlayerDto {
   @Transform(trim) @IsString() @MinLength(2) @MaxLength(120) name: string;
   @IsEnum(PlayerCategory) category: PlayerCategory;
   @IsEnum(PlayerBatch) batch: PlayerBatch;
+  /** Bidding order of the main round: A+, then A, then B. */
+  @IsOptional() @IsEnum(PlayerGrade) grade?: PlayerGrade | null;
+  /** The team this player owns, if any. */
+  @IsOptional() @IsUUID() ownTeamId?: string | null;
   /** null = use the category default */
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) @Max(100_000_000) basePrice?: number | null;
   @IsOptional() @Transform(emptyToNull) @Matches(MOBILE_RULE, { message: 'mobile must be a valid phone number' }) mobile?: string | null;

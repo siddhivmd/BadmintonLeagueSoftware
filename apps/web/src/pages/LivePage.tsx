@@ -8,14 +8,14 @@ import { TeamDot, TeamMark, teamColor, teamInitials } from '../components/TeamMa
 import { useToast } from '../components/toast'
 import { api, ApiError, errorMessage } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { CATEGORY_LABELS, money, shortMoney, SKILL_LABELS, stageLabel } from '../lib/format'
-import { useCountdown, useLive, useSquads, type Connection, type Presence } from '../lib/live'
+import { CATEGORY_LABELS, GRADE_LABELS, money, playerGroup, shortMoney, SKILL_LABELS, stageLabel } from '../lib/format'
+import { useCountdown, useLive, useSpin, useSquads, type Connection, type Presence } from '../lib/live'
 import type { LiveSnapshot, LiveTeam, Player, Readiness } from '../lib/types'
 import { useAuction } from '../lib/useAuction'
 import { OwnerLive } from './OwnerLive'
 import { RoomDesk } from './RoomDesk'
 
-type Action = 'start' | 'next' | 'choose' | 'sell' | 'undo-bid' | 'unsold' | 'cancel' | 'pause' | 'resume' | 'restart-timer' | 'advance'
+type Action = 'start' | 'next' | 'spin' | 'choose' | 'sell' | 'undo-bid' | 'unsold' | 'cancel' | 'pause' | 'resume' | 'restart-timer' | 'advance'
 
 export function LivePage() {
   const { auctionId } = useAuction()
@@ -191,7 +191,7 @@ function CockpitHeader({
       <div className="min-w-0">
         <h1 className="truncate text-sm font-bold">{s.name}</h1>
         <p className="truncate text-xs text-slate-500">
-          {stageLabel(s.stage, s.mode)} · {s.poolRemaining} left in this round
+          {s.wheel ? 'Elite draw' : stageLabel(s.stage, s.mode)} · {s.poolRemaining} left in this round
         </p>
       </div>
       <ConnectionBadge connection={connection} />
@@ -282,7 +282,7 @@ function Progress({ s, auctionId, queue }: { s: LiveSnapshot; auctionId: string;
             <ul className="mt-1 divide-y divide-slate-100 dark:divide-slate-800">
               {next.map((p) => (
                 <li key={p.id} className="flex justify-between gap-3 py-1.5 text-[13px]">
-                  <span className="truncate">{p.name} · {p.batch}</span>
+                  <span className="truncate">{p.name} · {p.grade ? GRADE_LABELS[p.grade] : p.batch}</span>
                   <span className="text-slate-500">{shortMoney(p.effectiveBasePrice)}</span>
                 </li>
               ))}
@@ -510,8 +510,7 @@ function Block({ s }: { s: LiveSnapshot }) {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap gap-1.5">
                 <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white dark:bg-white dark:text-slate-900">PLAYER #{p.number}</span>
-                <Badge tone="blue">{CATEGORY_LABELS[p.category]}</Badge>
-                <Badge>Batch {p.batch}</Badge>
+                <Badge tone="blue">{playerGroup(p)}</Badge>
                 {p.profile?.plays?.map((x) => <Badge key={x}>{x}</Badge>)}
               </div>
               <h2 className={cn('mt-1.5 break-words font-extrabold leading-tight tracking-tight', pair ? 'text-2xl' : 'text-2xl sm:text-3xl')}>{p.name}</h2>
@@ -633,6 +632,9 @@ function StaffControls({ s, auctionId, busy, run }: { s: LiveSnapshot; auctionId
   }
   const nextStageLabel = s.stage === 'ELITE' ? 'Normal auction' : s.stage === 'NORMAL' ? 'Unsold round (or finish)' : 'Finish auction'
   // In an owners-choose main round the owners pick the lots, not the auctioneer.
+  const spinning = useSpin(auctionId)
+  const wheel = s.wheel
+  const wheelOwn = s.teams.find((t) => t.ownerId === wheel?.next?.ownTeamId)
   const ownersPick = s.mode === 'OWNERS_CHOOSE' && s.stage === 'NORMAL'
 
   const confirmText = {
@@ -660,7 +662,24 @@ function StaffControls({ s, auctionId, busy, run }: { s: LiveSnapshot; auctionId
       <h2 className="sr-only">Auctioneer controls</h2>
       {!lot && live && (
         <div className="flex flex-col gap-3">
-          {s.stage === 'ELITE' && (
+          {wheel?.next && (
+            <>
+              <p className="text-center text-sm" role="status">
+                {spinning ? (
+                  <>The wheel is turning for <strong>{spinning.player.name}</strong>…</>
+                ) : (
+                  <>
+                    Next: <strong>{wheel.next.name}</strong>
+                    {wheelOwn ? ` owns ${wheelOwn.teamName}, so goes to their own team` : ` · ${wheel.ownerIds.length} team${wheel.ownerIds.length === 1 ? '' : 's'} on the wheel`}
+                  </>
+                )}
+              </p>
+              <Button className="min-h-14 text-base" disabled={!!spinning || (!wheelOwn && wheel.ownerIds.length === 0)} loading={busy} onClick={() => run('spin')}>
+                {spinning ? 'Spinning…' : wheelOwn ? `Send to ${wheelOwn.teamName}` : wheel.ownerIds.length === 1 ? 'Give to the last team' : 'Spin the wheel'}
+              </Button>
+            </>
+          )}
+          {s.stage === 'ELITE' && !wheel && (
             <Select
               label="Elite player"
               value={pick}
@@ -671,7 +690,7 @@ function StaffControls({ s, auctionId, busy, run }: { s: LiveSnapshot; auctionId
               ]}
             />
           )}
-          {!ownersPick && (
+          {!ownersPick && !wheel && (
             <Button
               disabled={s.poolRemaining === 0}
               loading={busy}
@@ -685,7 +704,7 @@ function StaffControls({ s, auctionId, busy, run }: { s: LiveSnapshot; auctionId
           )}
           {/* On the room desk "End round" is in the header, so only offer this when it is the next thing to do. */}
           {(!s.roomBidding || s.poolRemaining === 0) && (
-            <Button variant="secondary" disabled={busy} onClick={() => setConfirm('advance')}>
+            <Button variant="secondary" disabled={busy || !!spinning} onClick={() => setConfirm('advance')}>
               Next stage: {nextStageLabel}
             </Button>
           )}
@@ -900,7 +919,7 @@ function TurnPanel({
                       #{p.number} {p.name}
                     </span>
                     <Badge tone={p.category === 'ELITE' ? 'amber' : 'neutral'}>{CATEGORY_LABELS[p.category]}</Badge>
-                    <Badge tone="blue">Batch {p.batch}</Badge>
+                    <Badge tone="blue">{p.grade ? GRADE_LABELS[p.grade] : `Batch ${p.batch}`}</Badge>
                   </label>
                 </li>
               ))}
@@ -927,7 +946,7 @@ function LastResult({ s }: { s: LiveSnapshot }) {
             {r.secondPlayer && ` & ${r.secondPlayer.name}`}
           </p>
           <p className={cn('text-[13px]', r.result === 'SOLD' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400')}>
-            {r.result === 'SOLD' ? `Sold to ${r.teamName} for ${money(r.price)}` : 'Unsold'}
+            {r.result === 'SOLD' ? (r.wheelOwnerIds ? `Joins ${r.teamName}` : `Sold to ${r.teamName} for ${money(r.price)}`) : 'Unsold'}
           </p>
         </div>
       </div>

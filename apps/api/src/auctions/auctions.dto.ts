@@ -71,6 +71,8 @@ export class CreateAuctionDto {
   @IsOptional() @IsIn(['CLASSIC', 'OWNERS_CHOOSE']) mode?: 'CLASSIC' | 'OWNERS_CHOOSE';
   /** true: owners bid aloud and staff enter the bids (no clock). false: owners bid on their own devices. */
   @IsOptional() @IsBoolean() roomBidding?: boolean;
+  /** CLASSIC only: share out Elite players with a random wheel instead of bidding. */
+  @IsOptional() @IsBoolean() eliteWheel?: boolean;
   @IsOptional() @IsBoolean() autoPairing?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(MONEY_MAX) registrationFee?: number;
 }

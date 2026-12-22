@@ -83,3 +83,46 @@
 @keyframes sold-rise {
   from { opacity: 0; transform: translateY(24px); }
 }
+
+/* Elite wheel, shuttlecocks and rackets. Same rule: at rest without motion. */
+.wheel-spin { transform: rotate(var(--turn)); }
+.shuttle-drift { opacity: 0; }
+.shuttle-hit { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .wheel-spin { animation: wheel-spin var(--spin) cubic-bezier(0.12, 0.6, 0.08, 1) both; }
+  .shuttle-drift { animation: shuttle-drift 22s linear infinite; }
+  .racket-hit { animation: racket-hit 700ms ease-out; }
+  .racket-hit-left { animation-name: racket-hit-left; animation-delay: 420ms; }
+  .shuttle-hit { animation: shuttle-hit 1100ms 120ms linear; }
+}
+@keyframes wheel-spin {
+  from { transform: rotate(0); }
+}
+@keyframes shuttle-drift {
+  0% { opacity: 0; transform: translate(0, -12vh) rotate(-14deg); }
+  8% { opacity: 0.16; }
+  50% { transform: translate(5vw, 48vh) rotate(16deg); }
+  92% { opacity: 0.16; }
+  100% { opacity: 0; transform: translate(0, 108vh) rotate(-14deg); }
+}
+@keyframes racket-hit {
+  0% { transform: rotate(0); }
+  30% { transform: rotate(22deg); }
+  55% { transform: rotate(-16deg); }
+  100% { transform: rotate(0); }
+}
+@keyframes racket-hit-left {
+  0% { transform: rotate(0); }
+  30% { transform: rotate(-22deg); }
+  55% { transform: rotate(16deg); }
+  100% { transform: rotate(0); }
+}
+@keyframes shuttle-hit {
+  0% { opacity: 0; transform: translate(540px, 90px) rotate(60deg); }
+  12% { opacity: 1; }
+  25% { transform: translate(420px, -30px) rotate(75deg); }
+  50% { transform: translate(300px, -75px) rotate(90deg); }
+  75% { transform: translate(180px, -30px) rotate(110deg); }
+  90% { opacity: 1; }
+  100% { opacity: 0; transform: translate(60px, 90px) rotate(135deg); }
+}

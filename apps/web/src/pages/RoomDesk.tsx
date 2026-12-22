@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { Gavel } from '../components/SoldMoment'
 import { TeamDot, teamColor, teamInitials } from '../components/TeamMark'
 import { Badge, Button, Card, ConfirmDialog, cn } from '../components/ui'
-import { CATEGORY_LABELS, money, shortMoney } from '../lib/format'
+import { GRADE_LABELS, money, playerGroup, shortMoney } from '../lib/format'
 import { latestSales, useSquads } from '../lib/live'
 import type { LiveSnapshot } from '../lib/types'
 
@@ -29,8 +29,9 @@ export function RoomDesk({ s, auctionId, busy, run, idle, turn }: { s: LiveSnaps
         <div className="space-y-4">
           <Card className="px-6 py-8 text-center">
             <LastSale s={s} />
-            <p className="text-xl font-extrabold tracking-tight">{s.turn ? `${s.turn.teamName} to choose the next lot` : 'Ready for the next player'}</p>
-            <p className="mt-1 text-sm text-slate-500">{s.poolRemaining} left in this round</p>
+            <p className="text-xl font-extrabold tracking-tight">{s.turn ? `${s.turn.teamName} to choose the next lot` : s.wheel ? 'Elite draw' : 'Ready for the next player'}</p>
+            <p className="mt-1 text-sm text-slate-500">{s.group ? `Now: category ${GRADE_LABELS[s.group.grade]}, ${s.group.remaining} left · ` : ''}
+              {s.poolRemaining} left in this round</p>
             <div className="mx-auto mt-2 max-w-sm text-left">{idle}</div>
           </Card>
           {turn}
@@ -53,7 +54,7 @@ function LastSale({ s }: { s: LiveSnapshot }) {
           <Gavel key={r.at} className="mx-auto h-24" />
           <p className="mt-4 text-2xl font-extrabold tracking-tight">{name}</p>
           <p className="mt-1 font-semibold text-green-700 dark:text-green-400">
-            Sold to {r.teamName} for {money(r.price)}
+            {r.wheelOwnerIds ? `Joins ${r.teamName}` : `Sold to ${r.teamName} for ${money(r.price)}`}
           </p>
         </>
       ) : (
@@ -85,8 +86,7 @@ function OnTheBlock({ s }: { s: LiveSnapshot }) {
               <h2 className="break-words text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">{p.name}</h2>
               <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <Badge>#{p.number}</Badge>
-                <Badge tone="blue">{CATEGORY_LABELS[p.category]}</Badge>
-                <Badge>Batch {p.batch}</Badge>
+                <Badge tone="blue">{playerGroup(p)}</Badge>
                 <span className="text-sm text-slate-500">Base {money(lot.basePrice)}</span>
               </p>
             </div>
@@ -262,7 +262,7 @@ function Sales({ s, auctionId }: { s: LiveSnapshot; auctionId: string }) {
                   <span className="truncate">{p.teamName}</span>
                 </span>
               </span>
-              <span className="text-sm font-bold">{shortMoney(p.price)}</span>
+              <span className="text-sm font-bold">{p.price === 0 ? 'Elite draw' : shortMoney(p.price)}</span>
             </li>
           ))}
         </ul>

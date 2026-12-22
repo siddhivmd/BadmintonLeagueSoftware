@@ -1,10 +1,29 @@
 import { DEFAULT_INCREMENTS } from '../auctions/rules.js';
-import { bidBlocker, currentTurn, maxBid, nextBidAmount, purseReserve, splitPrice, type EngineConfig } from './engine.js';
+import { bidBlocker, currentTurn, firstGrade, maxBid, nextBidAmount, purseReserve, splitPrice, wheelTeams, type EngineConfig } from './engine.js';
 
 const cfg: EngineConfig = { maxPlayersPerOwner: 11, maxElitePerOwner: 1, batchAPerOwner: 4, enforcePurseReserve: true, normalBasePrice: 2000, maxPairsPerOwner: 5 };
 const empty = { players: 0, elite: 0, batchA: 0 };
 const normalA = { category: 'NORMAL', batch: 'A' } as const;
 const normalB = { category: 'NORMAL', batch: 'B' } as const;
+
+describe('firstGrade', () => {
+  const p = (id: number, grade: 'A_PLUS' | 'A' | 'B' | null) => ({ id, grade });
+  it('draws A+ first, then A, then B, then ungraded players', () => {
+    const pool = [p(1, null), p(2, 'B'), p(3, 'A'), p(4, 'A_PLUS'), p(5, 'A')];
+    expect(firstGrade(pool).map((x) => x.id)).toEqual([4]);
+    expect(firstGrade(pool.filter((x) => x.id !== 4)).map((x) => x.id)).toEqual([3, 5]);
+    expect(firstGrade(pool.slice(0, 2)).map((x) => x.id)).toEqual([2]);
+    expect(firstGrade(pool.slice(0, 1)).map((x) => x.id)).toEqual([1]);
+    expect(firstGrade([])).toEqual([]);
+  });
+});
+
+describe('wheelTeams', () => {
+  it('leaves out teams that have their Elite player or a full squad', () => {
+    const squads: Record<string, typeof empty> = { a: empty, b: { players: 1, elite: 1, batchA: 0 }, c: { players: 11, elite: 0, batchA: 0 } };
+    expect(wheelTeams(cfg, [{ id: 'a' }, { id: 'b' }, { id: 'c' }], (id) => squads[id])).toEqual([{ id: 'a' }]);
+  });
+});
 
 describe('nextBidAmount', () => {
   it('opens at the base price, then steps by tier', () => {

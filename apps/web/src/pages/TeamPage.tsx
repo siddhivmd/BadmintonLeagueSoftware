@@ -4,7 +4,7 @@ import { SoldSplash } from '../components/SoldMoment'
 import { TeamDot, TeamMark, teamColor } from '../components/TeamMark'
 import { Avatar, Badge, Card, cn, LoadingState } from '../components/ui'
 import { errorMessage } from '../lib/api'
-import { CATEGORY_LABELS, money, stageLabel } from '../lib/format'
+import { money, playerGroup, priceText, stageLabel } from '../lib/format'
 import { latestSales, useDisplay } from '../lib/live'
 import type { LiveSnapshot } from '../lib/types'
 
@@ -59,10 +59,10 @@ export function TeamPage() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{p.name}</span>
                       <span className="text-[13px] text-slate-500">
-                        {CATEGORY_LABELS[p.category]} · Batch {p.batch}
+                        {playerGroup(p)}
                       </span>
                     </span>
-                    <span className="text-sm font-bold">{money(p.price)}</span>
+                    <span className="text-sm font-bold">{priceText(p.price)}</span>
                   </li>
                 ))}
               </ul>
@@ -116,7 +116,7 @@ function Now({ s, ownerId }: { s: LiveSnapshot; ownerId: string }) {
             <div className="min-w-0">
               <h2 className="text-xl font-extrabold leading-tight">{p.name}</h2>
               <p className="text-[13px] text-slate-500">
-                #{p.number} · {CATEGORY_LABELS[p.category]} · Batch {p.batch} · Base {money(lot.basePrice)}
+                #{p.number} · {playerGroup(p)} · Base {money(lot.basePrice)}
               </p>
             </div>
           </div>
