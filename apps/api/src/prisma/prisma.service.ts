@@ -17,7 +17,7 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     super({
       adapter: new PrismaPg({ connectionString: env().databaseUrl }),
       // Secrets never leave the database unless a query asks for them by name.
-      omit: { auction: { displayToken: true } },
+      omit: { auction: { displayToken: true }, owner: { viewToken: true } },
     });
   }
 

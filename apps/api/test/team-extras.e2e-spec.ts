@@ -3,6 +3,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { addOwner, api, createTestApp, createUser, type TestUser } from './helpers.js';
 
 const RULES = {
+  roomBidding: false,
   expectedOwners: 2,
   expectedPlayers: 8,
   expectedElite: 2,

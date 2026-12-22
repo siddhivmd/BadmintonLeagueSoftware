@@ -1,11 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { StageBadge } from '../components/StageBadge'
+import { useNavigate } from 'react-router'
+import { AuctionTable } from '../components/AuctionTable'
 import { Alert, Button, Card, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader } from '../components/ui'
 import { api, errorMessage } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { dateTime } from '../lib/format'
 import type { Auction } from '../lib/types'
 
 export function AuctionsPage() {
@@ -15,7 +14,7 @@ export function AuctionsPage() {
 
   return (
     <div>
-      <PageHeader title="Auctions" description="Each auction has its own owners, players, purses and rules." actions={isAdmin && <Button onClick={() => setOpen(true)}>New auction</Button>} />
+      <PageHeader title="Tournaments" description="Each auction has its own owners, players, purses and rules." actions={isAdmin && <Button onClick={() => setOpen(true)}>New auction</Button>} />
       {auctions.isLoading ? (
         <LoadingState />
       ) : auctions.error ? (
@@ -29,22 +28,9 @@ export function AuctionsPage() {
           />
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {auctions.data.map((a) => (
-            <Link key={a.id} to={`/auctions/${a.id}`} className="group">
-              <Card className="h-full p-5 transition-shadow group-hover:shadow-md">
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="font-semibold group-hover:text-brand-700 dark:group-hover:text-brand-400">{a.name}</h2>
-                  <StageBadge stage={a.stage} />
-                </div>
-                <p className="mt-1 text-sm text-slate-500">{[a.venue, a.scheduledAt && dateTime(a.scheduledAt)].filter(Boolean).join(' · ') || 'No date set'}</p>
-                <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
-                  {a.ownerCount} owners · {a.playerCount} players
-                </p>
-              </Card>
-            </Link>
-          ))}
-        </div>
+        <Card className="overflow-x-auto">
+          <AuctionTable auctions={auctions.data} />
+        </Card>
       )}
       <NewAuctionModal open={open} onClose={() => setOpen(false)} />
     </div>

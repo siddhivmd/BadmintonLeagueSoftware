@@ -189,6 +189,8 @@ model Auction {
   autoPairing         Boolean     @default(false) @map("auto_pairing")
   /// CLASSIC: Elite round, then random Normal draw. OWNERS_CHOOSE: owners take turns choosing the next lot.
   mode                AuctionMode @default(CLASSIC)
+  /// true: owners bid aloud and staff enter the bids, with no clock. false: owners bid on their own devices.
+  roomBidding         Boolean     @default(true) @map("room_bidding")
   /// OWNERS_CHOOSE: position in the owner rotation (owners by createdAt) whose turn is next.
   turnIndex           Int         @default(0) @map("turn_index")
   registrationFee     Int         @default(5000) @map("registration_fee")
@@ -239,6 +241,8 @@ model Owner {
   /// The owner agreed to receive WhatsApp updates. Nothing is sent without it.
   whatsappOptIn Boolean     @default(false) @map("whatsapp_opt_in")
   notes         String?     @db.VarChar(1000)
+  /// Secret for the view-only team link (no login). null = no link.
+  viewToken     String?     @unique @map("view_token") @db.VarChar(64)
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -281,6 +285,8 @@ model Player {
   soldPrice     Int?           @map("sold_price")
   soldAt        DateTime?      @map("sold_at") @db.Timestamptz(3)
   notes         String?        @db.VarChar(1000)
+  /// Optional public playing details for the live screens: { club, age, hand, plays, rank, record, lastPrice, season }.
+  profile       Json?
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 

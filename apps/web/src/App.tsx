@@ -4,6 +4,7 @@ import { AppShell } from './layouts/AppShell'
 import { ActivityPage } from './pages/ActivityPage'
 import { AuctionOverviewPage } from './pages/AuctionOverviewPage'
 import { AuctionsPage } from './pages/AuctionsPage'
+import { CombinationsPage } from './pages/CombinationsPage'
 import { DisplayPage } from './pages/DisplayPage'
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage'
 import { LoginPage } from './pages/auth/LoginPage'
@@ -12,6 +13,7 @@ import { LivePage } from './pages/LivePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { OwnersPage } from './pages/OwnersPage'
 import { PairsPage } from './pages/PairsPage'
+import { PlayerPage } from './pages/PlayerPage'
 import { PlayersPage } from './pages/PlayersPage'
 import { PrizesPage } from './pages/PrizesPage'
 import { PursePage } from './pages/PursePage'
@@ -19,8 +21,10 @@ import { RegistrationPage } from './pages/RegistrationPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SquadsPage } from './pages/SquadsPage'
+import { TeamPage } from './pages/TeamPage'
 import { TshirtsPage } from './pages/TshirtsPage'
 import { UsersPage } from './pages/UsersPage'
+import { WatchlistPage } from './pages/WatchlistPage'
 import { WhatsAppPage } from './pages/WhatsAppPage'
 
 export default function App() {
@@ -31,6 +35,8 @@ export default function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       {/* Big screen: secret read-only link, no login. */}
       <Route path="/display/:token" element={<DisplayPage />} />
+      {/* An owner's view of their team: secret read-only link, no login. */}
+      <Route path="/team/:token" element={<TeamPage />} />
 
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route index element={<HomeRedirect />} />
@@ -38,6 +44,9 @@ export default function App() {
         <Route path="auctions/:auctionId" element={<AuctionOverviewPage />} />
         <Route path="auctions/:auctionId/owners" element={<OwnersPage />} />
         <Route path="auctions/:auctionId/players" element={<PlayersPage />} />
+        <Route path="auctions/:auctionId/players/:playerId" element={<PlayerPage />} />
+        <Route path="auctions/:auctionId/combinations" element={<CombinationsPage />} />
+        <Route path="auctions/:auctionId/watchlist" element={<WatchlistPage />} />
         <Route path="auctions/:auctionId/live" element={<LivePage />} />
         <Route path="auctions/:auctionId/squads" element={<SquadsPage />} />
         <Route path="auctions/:auctionId/pairs" element={<PairsPage />} />

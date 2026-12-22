@@ -69,6 +69,8 @@ export class CreateAuctionDto {
   @IsOptional() @IsBoolean() unsoldSecondRound?: boolean;
   /** CLASSIC: Elite then Normal, drawn by the auctioneer. OWNERS_CHOOSE: owners take turns choosing lots. */
   @IsOptional() @IsIn(['CLASSIC', 'OWNERS_CHOOSE']) mode?: 'CLASSIC' | 'OWNERS_CHOOSE';
+  /** true: owners bid aloud and staff enter the bids (no clock). false: owners bid on their own devices. */
+  @IsOptional() @IsBoolean() roomBidding?: boolean;
   @IsOptional() @IsBoolean() autoPairing?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(MONEY_MAX) registrationFee?: number;
 }

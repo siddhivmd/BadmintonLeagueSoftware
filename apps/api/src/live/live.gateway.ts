@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { ConnectedSocket, MessageBody, OnGatewayInit, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
+import { ConnectedSocket, MessageBody, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import type { Namespace, Socket } from 'socket.io';
 import { AuctionAccessService } from '../auctions/auction-access.service.js';
 import type { AuthUser } from '../common/auth/types.js';
@@ -19,7 +19,7 @@ type Ack = { ok: true; data: unknown } | { ok: false; error: { code: string; mes
  * (validated, audited), then the new snapshot is broadcast to the auction's room.
  */
 @WebSocketGateway({ namespace: '/live', cors: { origin: env().webOrigin, credentials: true } })
-export class LiveGateway implements OnGatewayInit {
+export class LiveGateway implements OnGatewayInit, OnGatewayDisconnect {
   private readonly logger = new Logger(LiveGateway.name);
   @WebSocketServer() private server!: Namespace;
 
@@ -35,8 +35,10 @@ export class LiveGateway implements OnGatewayInit {
     server.use((socket, next) => {
       this.authenticate(socket).then(
         (who) => {
-          if ('displayAuctionId' in who) socket.data.displayAuctionId = who.displayAuctionId;
-          else {
+          if ('displayAuctionId' in who) {
+            socket.data.displayAuctionId = who.displayAuctionId;
+            socket.data.teamOwnerId = who.teamOwnerId;
+          } else {
             const { expiresAt, ...user } = who;
             socket.data.user = user;
             // Re-check the account when the access token runs out: the client refreshes and
@@ -55,13 +57,18 @@ export class LiveGateway implements OnGatewayInit {
     });
   }
 
-  /** A signed-in user (access token) or a big screen (display link token, read-only, one auction). */
-  private async authenticate(socket: Socket): Promise<(AuthUser & { expiresAt: number }) | { displayAuctionId: string }> {
-    const auth = socket.handshake.auth as { token?: unknown; displayToken?: unknown } | undefined;
+  /** A signed-in user (access token), or a big screen or team link (secret token, read-only, one auction). */
+  private async authenticate(socket: Socket): Promise<(AuthUser & { expiresAt: number }) | { displayAuctionId: string; teamOwnerId?: string }> {
+    const auth = socket.handshake.auth as { token?: unknown; displayToken?: unknown; teamToken?: unknown } | undefined;
     if (typeof auth?.displayToken === 'string' && DISPLAY_TOKEN.test(auth.displayToken)) {
       const auction = await this.prisma.auction.findUnique({ where: { displayToken: auth.displayToken }, select: { id: true } });
       if (!auction) throw new Error('unknown display link');
       return { displayAuctionId: auction.id };
+    }
+    if (typeof auth?.teamToken === 'string' && DISPLAY_TOKEN.test(auth.teamToken)) {
+      const owner = await this.prisma.owner.findUnique({ where: { viewToken: auth.teamToken }, select: { id: true, auctionId: true } });
+      if (!owner) throw new Error('unknown team link');
+      return { displayAuctionId: owner.auctionId, teamOwnerId: owner.id };
     }
     const token = auth?.token;
     if (typeof token !== 'string') throw new Error('missing token');
@@ -79,6 +86,8 @@ export class LiveGateway implements OnGatewayInit {
     if (display) {
       if (auctionId !== display) return { ok: false, error: { code: 'FORBIDDEN', message: 'This screen shows another auction' } };
       await socket.join(room(display));
+      socket.data.auctionId = display;
+      void this.broadcastPresence(display);
       return { ok: true, data: await this.state.snapshot(display) };
     }
     if (!user) return { ok: false, error: { code: 'UNAUTHENTICATED', message: 'Not signed in' } };
@@ -92,13 +101,38 @@ export class LiveGateway implements OnGatewayInit {
     }
     for (const r of socket.rooms) if (r !== socket.id) await socket.leave(r);
     await socket.join(room(auctionId));
+    socket.data.auctionId = auctionId;
+    void this.broadcastPresence(auctionId);
     return { ok: true, data: await this.state.snapshot(auctionId) };
+  }
+
+  handleDisconnect(socket: Socket) {
+    const auctionId = socket.data.auctionId as string | undefined;
+    if (auctionId) void this.broadcastPresence(auctionId);
+  }
+
+  /** Tells the room how many owners are online and how many screens are watching. Never throws. */
+  private async broadcastPresence(auctionId: string) {
+    try {
+      const sockets = await this.server.in(room(auctionId)).fetchSockets();
+      const owners = new Set(sockets.map((s) => s.data.user as AuthUser | undefined).filter((u) => u?.role === 'OWNER').map((u) => u!.id));
+      this.server.to(room(auctionId)).emit('presence', { ownersOnline: owners.size, watching: sockets.length });
+    } catch (e) {
+      this.logger.error(`presence failed for ${auctionId}: ${(e as Error).message}`);
+    }
   }
 
   /** Disconnects big screens of an auction, e.g. after its display link was changed or removed. */
   async dropDisplays(auctionId: string) {
     for (const s of await this.server.in(room(auctionId)).fetchSockets()) {
-      if (s.data.displayAuctionId) s.disconnect(true);
+      if (s.data.displayAuctionId && !s.data.teamOwnerId) s.disconnect(true);
+    }
+  }
+
+  /** Disconnects screens using a team's view-only link, after it was replaced or turned off. */
+  async dropTeam(auctionId: string, ownerId: string) {
+    for (const s of await this.server.in(room(auctionId)).fetchSockets()) {
+      if (s.data.teamOwnerId === ownerId) s.disconnect(true);
     }
   }
 

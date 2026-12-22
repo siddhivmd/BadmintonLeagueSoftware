@@ -94,10 +94,8 @@ function SettingsForm({ auction }: { auction: Auction }) {
       <Section title="Expected counts" description="Targets for the readiness check. Mismatches are reported, never auto-corrected.">
         {num('expectedOwners', 'Owners', undefined, 1)}
         {num('expectedPlayers', 'Players in total', undefined, 1)}
-        <div />
         {num('expectedElite', 'Elite players')}
         {num('expectedNormal', 'Normal players', sumCat !== form.expectedPlayers ? `⚠ Elite + Normal = ${sumCat}, not ${form.expectedPlayers}` : undefined)}
-        <div />
         {num('expectedBatchA', 'Batch A players')}
         {num('expectedBatchB', 'Batch B players', sumBatch !== form.expectedPlayers ? `⚠ Batch A + B = ${sumBatch}, not ${form.expectedPlayers}` : undefined)}
       </Section>
@@ -115,9 +113,19 @@ function SettingsForm({ auction }: { auction: Auction }) {
         <IncrementEditor tiers={form.bidIncrements} disabled={locked} onChange={(bidIncrements) => setForm({ ...form, bidIncrements })} />
       </Card>
 
-      <Section title="Timer">
-        {num('countdownSeconds', 'Countdown per player (seconds)', undefined, 5)}
-        {num('extensionSeconds', 'Extra time after a late bid (seconds)')}
+      <Section title="Bidding">
+        <Select
+          label="How owners bid"
+          value={form.roomBidding ? 'ROOM' : 'ONLINE'}
+          disabled={locked}
+          onChange={(e) => setForm({ ...form, roomBidding: e.target.value === 'ROOM' })}
+          options={[
+            { value: 'ROOM', label: 'In the room: an operator enters the bids' },
+            { value: 'ONLINE', label: 'Online: owners bid on their own phones' },
+          ]}
+        />
+        {!form.roomBidding && num('countdownSeconds', 'Countdown per player (seconds)', undefined, 5)}
+        {!form.roomBidding && num('extensionSeconds', 'Extra time after a late bid (seconds)')}
       </Section>
 
       <Section title="Team rules">
@@ -140,8 +148,8 @@ function SettingsForm({ auction }: { auction: Auction }) {
         {toggle('autoPairing', 'Automatic doubles pairing', 'Off: the admin creates pairs after the auction')}
       </Section>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:pl-64 dark:border-slate-800 dark:bg-slate-900/95">
-        <div className="mx-auto flex max-w-7xl justify-end gap-2 px-4 sm:px-6 lg:px-8">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-4 py-3 sm:px-6 lg:left-56 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setForm(pickSettings(auction))}>
             Discard changes
           </Button>
@@ -170,10 +178,10 @@ function IncrementEditor({ tiers, disabled, onChange }: { tiers: IncrementTier[]
           <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
             <span className="w-40 text-slate-500">{last ? `From ${money(from)} up` : `${money(from)} to`}</span>
             {!last && (
-              <input type="number" aria-label={`Tier ${i + 1} upper limit`} className="w-32 rounded-lg border border-slate-300 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900" value={t.upTo ?? ''} disabled={disabled} onChange={(e) => update(i, { upTo: Number(e.target.value) })} />
+              <input type="number" aria-label={`Tier ${i + 1} upper limit`} className="w-32 rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900" value={t.upTo ?? ''} disabled={disabled} onChange={(e) => update(i, { upTo: Number(e.target.value) })} />
             )}
             <span className="text-slate-500">add</span>
-            <input type="number" aria-label={`Tier ${i + 1} increment`} className="w-28 rounded-lg border border-slate-300 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900" value={t.step} disabled={disabled} onChange={(e) => update(i, { step: Number(e.target.value) })} />
+            <input type="number" aria-label={`Tier ${i + 1} increment`} className="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900" value={t.step} disabled={disabled} onChange={(e) => update(i, { step: Number(e.target.value) })} />
             {tiers.length > 1 && !disabled && (
               <Button
                 variant="ghost"
@@ -205,7 +213,7 @@ function pickSettings(a: Auction): AuctionSettings {
   const keys: (keyof AuctionSettings)[] = [
     'name', 'venue', 'scheduledAt', 'expectedOwners', 'expectedPlayers', 'expectedElite', 'expectedNormal', 'expectedBatchA', 'expectedBatchB',
     'defaultPurse', 'eliteBasePrice', 'normalBasePrice', 'bidIncrements', 'countdownSeconds', 'extensionSeconds', 'maxElitePerOwner',
-    'batchAPerOwner', 'maxPlayersPerOwner', 'maxPairsPerOwner', 'enforcePurseReserve', 'unsoldSecondRound', 'mode', 'autoPairing', 'registrationFee',
+    'batchAPerOwner', 'maxPlayersPerOwner', 'maxPairsPerOwner', 'enforcePurseReserve', 'unsoldSecondRound', 'mode', 'roomBidding', 'autoPairing', 'registrationFee',
   ]
   return Object.fromEntries(keys.map((k) => [k, (rest as Record<string, unknown>)[k]])) as unknown as AuctionSettings
 }

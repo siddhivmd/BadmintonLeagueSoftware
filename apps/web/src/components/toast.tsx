@@ -28,9 +28,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             role={t.tone === 'error' ? 'alert' : 'status'}
             className={cn(
               'pointer-events-auto w-full max-w-sm rounded-lg px-4 py-3 text-sm font-medium text-white shadow-lg',
-              t.tone === 'success' && 'bg-brand-700',
+              t.tone === 'success' && 'bg-green-700',
               t.tone === 'error' && 'bg-red-600',
-              t.tone === 'info' && 'bg-slate-800',
+              t.tone === 'info' && 'bg-slate-900',
             )}
           >
             {t.message}

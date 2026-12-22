@@ -4,7 +4,7 @@ import { Logo } from '../components/Logo'
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-2">
-      <aside className="hidden flex-col justify-between bg-brand-900 p-10 text-brand-50 lg:flex">
+      <aside className="hidden flex-col justify-between bg-stage p-10 text-brand-50 lg:flex">
         <Logo inverted />
         <div>
           <p className="text-3xl font-semibold leading-tight">Run your badminton player auction: owners, purses, live bidding and teams.</p>

@@ -3,6 +3,14 @@ import type { AuctionMode, Category, PlayerStatus, Role, SkillLevel, Stage } fro
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
 export const money = (n: number | null | undefined) => (n == null ? '—' : inr.format(n))
 
+/** Short amounts for tight spaces: ₹46K, ₹2.92 L, ₹1.2 Cr. Rounds, so never use it for an amount being confirmed. */
+export const shortMoney = (n: number) => {
+  if (n >= 1e7) return `₹${+(n / 1e7).toFixed(2)} Cr`
+  if (n >= 99_950) return `₹${(n / 1e5).toFixed(2)} L`
+  if (n >= 1000) return `₹${+(n / 1000).toFixed(1)}K`
+  return `₹${n}`
+}
+
 export const ROLE_LABELS: Record<Role, string> = { ADMIN: 'Admin', AUCTIONEER: 'Auctioneer', OWNER: 'Owner' }
 
 export const STAGE_LABELS: Record<Stage, string> = {

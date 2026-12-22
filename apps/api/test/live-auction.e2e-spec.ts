@@ -20,6 +20,7 @@ const RULES = {
   defaultPurse: 20000,
   eliteBasePrice: 5000,
   normalBasePrice: 1000,
+  roomBidding: false,
 };
 const CSV = [
   'name,category,batch',
@@ -72,6 +73,23 @@ describe('Live auction', () => {
     expect((audit!.metadata as { overriddenErrors: string[] }).overriddenErrors).toHaveLength(2);
   });
 
+  it('room bidding: only staff enter bids, and there is no clock', async () => {
+    const { auctionId, a, b } = await setupAuction({ ...RULES, roomBidding: true });
+    const staff = live(auctioneer, auctionId);
+    await staff.act('start').expect(200);
+    let snap = (await staff.act('next').expect(200)).body.data;
+    expect(snap).toMatchObject({ roomBidding: true, timerEndsAt: null, paused: false });
+    expect((await live(a.user, auctionId).act('bid', { amount: 5000 }).expect(403)).body.error.code).toBe('ROOM_BIDDING');
+    // An expired clock left over in the database does not stop the operator.
+    await prisma.auction.update({ where: { id: auctionId }, data: { timerEndsAt: new Date(Date.now() - 1000) } });
+    await staff.act('bid', { amount: 5000, ownerId: a.owner.id }).expect(200);
+    await prisma.auction.update({ where: { id: auctionId }, data: { timerEndsAt: null, pausedRemainingMs: 8000 } });
+    await staff.act('bid', { amount: 8000, jump: true, ownerId: b.owner.id }).expect(200);
+    snap = (await staff.act('sell').expect(200)).body.data;
+    expect(snap.lastResult).toMatchObject({ result: 'SOLD', price: 8000 });
+    expect(team(snap, b.owner.id).balance).toBe(12000);
+  });
+
   it('runs Elite, Normal and unsold rounds with purse ledger and undo', async () => {
     const { auctionId, a, b } = await setupAuction();
     const A = a.owner.id;
@@ -102,6 +120,14 @@ describe('Live auction', () => {
     snap = (await ownerB.act('bid', { amount: 5500 }).expect(200)).body.data;
     expect(snap.lot).toMatchObject({ currentBid: 5500, leaderOwnerId: B, nextBid: 6000 });
     expect(snap.lot.bids.map((x: { amount: number }) => x.amount)).toEqual([5500, 5000]);
+
+    // Jump bids and undoing a bid are for staff only; undo gives the lead back.
+    await ownerA.act('bid', { amount: 9000, jump: true }).expect(409);
+    snap = (await staff.act('bid', { amount: 9000, jump: true, ownerId: A }).expect(200)).body.data;
+    expect(snap.lot).toMatchObject({ currentBid: 9000, leaderOwnerId: A });
+    await ownerB.act('undo-bid').expect(403);
+    snap = (await staff.act('undo-bid').expect(200)).body.data;
+    expect(snap.lot).toMatchObject({ currentBid: 5500, leaderOwnerId: B, nextBid: 6000 });
 
     // Only staff confirm the sale.
     await ownerB.act('sell').expect(403);

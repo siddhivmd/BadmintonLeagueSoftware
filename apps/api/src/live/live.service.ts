@@ -188,6 +188,7 @@ export class LiveService {
 
   async bid(actor: AuthUser, auctionId: string, dto: BidDto) {
     return this.mutate(actor, auctionId, async (tx, a) => {
+      if (a.roomBidding && !isStaff(actor)) throw new ForbiddenException({ code: 'ROOM_BIDDING', message: 'Bids are made in the room. The operator enters them.' });
       let ownerId: string;
       if (isStaff(actor)) {
         if (!dto.ownerId) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Choose the team to bid for' });
@@ -203,20 +204,23 @@ export class LiveService {
 
       const lot = a.currentLot;
       if (!lot) throw conflict('NO_LOT', 'No player is on the block');
-      if (a.pausedRemainingMs !== null) throw conflict('PAUSED', 'Bidding is paused');
-      if (a.timerEndsAt && a.timerEndsAt.getTime() < Date.now()) throw conflict('TIMER_ENDED', 'Time is up for this player');
+      // Room bidding has no clock: the auctioneer decides when a player is sold.
+      if (!a.roomBidding && a.pausedRemainingMs !== null) throw conflict('PAUSED', 'Bidding is paused');
+      if (!a.roomBidding && a.timerEndsAt && a.timerEndsAt.getTime() < Date.now()) throw conflict('TIMER_ENDED', 'Time is up for this player');
       if (lot.leaderOwnerId === ownerId) throw conflict('ALREADY_LEADING', `${owner.teamName} already has the highest bid`);
 
       const expected = nextBidAmount(lot, a.bidIncrements as unknown as IncrementTier[]);
-      if (dto.amount !== expected) {
+      const jump = !!dto.jump && isStaff(actor) && dto.amount > expected;
+      if (dto.amount !== expected && !jump) {
         throw new ConflictException({ code: 'BID_OUTDATED', message: `The next bid is ${expected}`, details: { nextBid: expected } });
       }
+      const amount = dto.amount;
       const squad = (await loadSquads(tx, auctionId))(ownerId);
-      const blocker = bidBlocker(a, squad, owner.balance, lotPlayers(lot), expected);
+      const blocker = bidBlocker(a, squad, owner.balance, lotPlayers(lot), amount);
       if (blocker) throw new ConflictException({ code: blocker.code, message: `${owner.teamName}: ${blocker.message}` });
 
-      await tx.bid.create({ data: { lotId: lot.id, ownerId, amount: expected, placedById: actor.id } });
-      await tx.lot.update({ where: { id: lot.id }, data: { currentBid: expected, leaderOwnerId: ownerId } });
+      await tx.bid.create({ data: { lotId: lot.id, ownerId, amount, placedById: actor.id } });
+      await tx.lot.update({ where: { id: lot.id }, data: { currentBid: amount, leaderOwnerId: ownerId } });
       // A late bid extends the clock so others can respond.
       const minEnd = Date.now() + a.extensionSeconds * 1000;
       if (a.timerEndsAt && a.timerEndsAt.getTime() < minEnd) {
@@ -228,7 +232,32 @@ export class LiveService {
         action: 'lot.bid',
         entityType: 'player',
         entityId: lot.playerId,
-        metadata: { lotId: lot.id, ownerId, teamName: owner.teamName, amount: expected, onBehalf: isStaff(actor) },
+        metadata: { lotId: lot.id, ownerId, teamName: owner.teamName, amount, onBehalf: isStaff(actor), jump },
+      });
+    });
+  }
+
+  /** Removes the latest bid (entered by mistake) and gives the lead back to the bid before it. */
+  async undoBid(actor: AuthUser, auctionId: string) {
+    return this.mutate(actor, auctionId, async (tx, a) => {
+      const lot = a.currentLot;
+      if (!lot) throw conflict('NO_LOT', 'No player is on the block');
+      const [last, previous] = await tx.bid.findMany({ where: { lotId: lot.id }, orderBy: { amount: 'desc' }, take: 2, include: { owner: { select: { teamName: true } } } });
+      if (!last) throw conflict('NO_BIDS', 'There is no bid to undo');
+      await tx.bid.delete({ where: { id: last.id } });
+      await tx.lot.update({ where: { id: lot.id }, data: { currentBid: previous?.amount ?? null, leaderOwnerId: previous?.ownerId ?? null } });
+      // Give bidders time to react to the lower price.
+      const minEnd = Date.now() + a.extensionSeconds * 1000;
+      if (a.timerEndsAt && a.timerEndsAt.getTime() < minEnd) {
+        await tx.auction.update({ where: { id: auctionId }, data: { timerEndsAt: new Date(minEnd) } });
+      }
+      await this.audit.log(tx, {
+        auctionId,
+        actorId: actor.id,
+        action: 'lot.undo_bid',
+        entityType: 'player',
+        entityId: lot.playerId,
+        metadata: { lotId: lot.id, ownerId: last.ownerId, teamName: last.owner.teamName, amount: last.amount, placedById: last.placedById, placedAt: last.createdAt.toISOString() },
       });
     });
   }

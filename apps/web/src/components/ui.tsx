@@ -14,14 +14,15 @@ export function cn(...classes: (string | false | null | undefined)[]) {
   return classes.filter(Boolean).join(' ')
 }
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+type Variant = 'primary' | 'success' | 'secondary' | 'ghost' | 'danger'
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-600/60',
+  primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800',
+  success: 'bg-green-700 text-white hover:bg-green-800 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800',
   secondary:
-    'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800',
+    'border border-slate-200 bg-white text-slate-900 hover:bg-slate-50 disabled:bg-slate-50 disabled:text-slate-400 dark:disabled:text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800',
   ghost: 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
-  danger: 'bg-red-600 text-white hover:bg-red-700 disabled:bg-red-600/60',
+  danger: 'bg-red-700 text-white hover:bg-red-800 disabled:bg-red-700/60',
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -36,8 +37,8 @@ export function Button({ variant = 'primary', size = 'md', loading, disabled, cl
       type="button"
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:cursor-not-allowed',
-        size === 'sm' ? 'px-3 py-1.5 text-sm' : 'px-4 py-2 text-sm',
+        'inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold transition-colors disabled:cursor-not-allowed',
+        size === 'sm' ? 'min-h-8 px-3 py-1 text-[13px]' : 'min-h-10 px-4 py-2 text-sm',
         VARIANTS[variant],
         className,
       )}
@@ -59,7 +60,7 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 const fieldClass =
-  'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 disabled:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:disabled:bg-slate-800'
+  'block w-full rounded-[10px] border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 disabled:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:disabled:bg-slate-800'
 
 interface FieldWrapProps {
   label: string
@@ -72,7 +73,7 @@ interface FieldWrapProps {
 function FieldWrap({ label, error, hint, id, children }: FieldWrapProps) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+      <label htmlFor={id} className="block text-[13px] font-semibold text-slate-900 dark:text-slate-300">
         {label}
       </label>
       {children}
@@ -153,7 +154,7 @@ export function Checkbox({ label, hint, checked, onChange, disabled }: { label: 
       <input
         id={id}
         type="checkbox"
-        className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-green-600"
+        className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-brand-600"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
@@ -175,7 +176,7 @@ export function Checkbox({ label, hint, checked, onChange, disabled }: { label: 
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn('rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900', className)}>
+    <div className={cn('rounded-[14px] border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900', className)}>
       {children}
     </div>
   )
@@ -183,19 +184,20 @@ export function Card({ className, children }: { className?: string; children: Re
 
 const BADGE_TONES = {
   neutral: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-  green: 'bg-brand-100 text-brand-800 dark:bg-brand-900/50 dark:text-brand-300',
-  amber: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
-  red: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
-  blue: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300',
+  green: 'bg-green-50 text-green-700 dark:bg-green-900/40 dark:text-green-300',
+  amber: 'bg-amber-50 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  red: 'bg-red-50 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+  pink: 'bg-pink-50 text-pink-700 dark:bg-pink-900/40 dark:text-pink-300',
+  blue: 'bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300',
 }
 
 export function Badge({ tone = 'neutral', children }: { tone?: keyof typeof BADGE_TONES; children: ReactNode }) {
-  return <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium', BADGE_TONES[tone])}>{children}</span>
+  return <span className={cn('inline-flex items-center rounded-full whitespace-nowrap px-2.5 py-0.5 text-xs font-semibold', BADGE_TONES[tone])}>{children}</span>
 }
 
 export function Avatar({ name, src, size = 'md' }: { name: string; src?: string | null; size?: 'sm' | 'md' | 'lg' }) {
   const dims = { sm: 'size-7 text-xs', md: 'size-9 text-sm', lg: 'size-14 text-lg' }[size]
-  if (src) return <img src={src} alt="" className={cn(dims, 'rounded-full object-cover')} />
+  if (src) return <img src={src} alt="" className={cn(dims, 'shrink-0 rounded-full object-cover')} />
   const initials = name
     .split(/\s+/)
     .map((p) => p[0])
@@ -203,20 +205,21 @@ export function Avatar({ name, src, size = 'md' }: { name: string; src?: string 
     .join('')
     .toUpperCase()
   return (
-    <span aria-hidden="true" className={cn(dims, 'inline-flex shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-800 dark:bg-brand-900 dark:text-brand-200')}>
+    <span aria-hidden="true" className={cn(dims, 'inline-flex shrink-0 items-center justify-center rounded-full bg-brand-50 font-bold text-brand-700 dark:bg-brand-900 dark:text-brand-200')}>
       {initials}
     </span>
   )
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+export function PageHeader({ title, eyebrow, description, actions }: { title: string; eyebrow?: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="-mx-4 -mt-5 mb-5 flex min-h-[58px] flex-col gap-3 border-b border-slate-200 bg-white px-4 py-2.5 sm:-mx-6 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-slate-800 dark:bg-slate-900">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>}
+        {eyebrow && <p className="truncate text-[13px] text-slate-500">{eyebrow}</p>}
+        <h1 className="text-lg font-bold leading-tight tracking-tight">{title}</h1>
+        {description && <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">{description}</p>}
       </div>
-      {actions && <div className="flex gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
     </div>
   )
 }
@@ -224,8 +227,8 @@ export function PageHeader({ title, description, actions }: { title: string; des
 export function EmptyState({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-      <div className="mb-3 rounded-full bg-slate-100 p-3 dark:bg-slate-800">
-        <svg className="size-6 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <div className="mb-3 rounded-xl bg-brand-50 p-3 dark:bg-slate-800">
+        <svg className="size-6 text-brand-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M20 13V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v6m16 0v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4m16 0h-3l-2 3h-4l-2-3H4" />
         </svg>
       </div>
@@ -260,8 +263,8 @@ export function LoadingState({ label = 'Loading…' }: { label?: string }) {
 export function Alert({ tone = 'red', children }: { tone?: 'red' | 'green' | 'blue'; children: ReactNode }) {
   const tones = {
     red: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300',
-    green: 'border-brand-200 bg-brand-50 text-brand-800 dark:border-brand-900 dark:bg-brand-950/50 dark:text-brand-300',
-    blue: 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900 dark:bg-sky-950/50 dark:text-sky-300',
+    green: 'border-green-200 bg-green-50 text-green-800 dark:border-green-900 dark:bg-green-950/50 dark:text-green-300',
+    blue: 'border-brand-200 bg-brand-50 text-brand-800 dark:border-brand-900 dark:bg-brand-950/50 dark:text-brand-300',
   }
   return (
     <div role={tone === 'red' ? 'alert' : 'status'} className={cn('rounded-lg border px-3 py-2 text-sm', tones[tone])}>
@@ -293,7 +296,7 @@ export function Modal({ open, title, onClose, children, footer }: ModalProps) {
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-labelledby="modal-title"
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:bg-slate-900 dark:text-slate-100"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[14px] bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:bg-slate-900 dark:text-slate-100"
     >
       {open && (
         <div className="p-6">
@@ -314,12 +317,13 @@ interface ConfirmProps {
   message: ReactNode
   confirmLabel: string
   danger?: boolean
+  success?: boolean
   loading?: boolean
   onConfirm(): void
   onCancel(): void
 }
 
-export function ConfirmDialog({ open, title, message, confirmLabel, danger, loading, onConfirm, onCancel }: ConfirmProps) {
+export function ConfirmDialog({ open, title, message, confirmLabel, danger, success, loading, onConfirm, onCancel }: ConfirmProps) {
   return (
     <Modal
       open={open}
@@ -330,7 +334,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel, danger, load
           <Button variant="secondary" onClick={onCancel}>
             Cancel
           </Button>
-          <Button variant={danger ? 'danger' : 'primary'} loading={loading} onClick={onConfirm}>
+          <Button variant={danger ? 'danger' : success ? 'success' : 'primary'} loading={loading} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </>

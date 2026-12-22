@@ -27,6 +27,7 @@ const RULE_FIELDS = [
   'enforcePurseReserve',
   'unsoldSecondRound',
   'mode',
+  'roomBidding',
   'autoPairing',
   'registrationFee',
 ] as const;

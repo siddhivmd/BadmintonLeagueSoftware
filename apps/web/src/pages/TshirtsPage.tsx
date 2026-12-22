@@ -41,7 +41,7 @@ export function TshirtsPage() {
 
       <Card className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+          <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-500 dark:bg-slate-800/50">
             <tr className="border-b border-slate-200 dark:border-slate-800">
               <th className="px-4 py-3">Team</th>
               <th className="px-4 py-3">Owner</th>

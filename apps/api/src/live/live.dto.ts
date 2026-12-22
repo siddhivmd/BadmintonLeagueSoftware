@@ -11,10 +11,12 @@ export class OpenLotDto {
 }
 
 export class BidDto {
-  /** Must equal the next bid amount shown to the bidder, so two people never bid past each other. */
+  /** Must equal the next bid amount shown to the bidder, so two people never bid past each other (unless `jump`). */
   @IsInt() @Min(1) @Max(100_000_000) amount: number;
   /** Staff bidding on behalf of a team. Owners always bid for their own team. */
   @IsOptional() @IsUUID() ownerId?: string;
+  /** Staff only: a raise called out in the hall that is higher than the next step. */
+  @IsOptional() @IsBoolean() jump?: boolean;
 }
 
 export class UndoSaleDto {

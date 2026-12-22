@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { CopyLink } from '../components/CopyLink'
 import { OrgLogo } from '../components/Logo'
+import { TeamLinks } from '../components/TeamLinks'
+import { teamColor } from '../components/TeamMark'
 import { PhotoUpload } from '../components/PhotoUpload'
 import { Alert, Avatar, Badge, Button, Card, Checkbox, ConfirmDialog, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader, Select, Textarea } from '../components/ui'
 import { useToast } from '../components/toast'
@@ -19,6 +21,7 @@ export function OwnersPage() {
   const [editing, setEditing] = useState<Owner | 'new' | null>(null)
   const [removing, setRemoving] = useState<Owner | null>(null)
   const [link, setLink] = useState<{ name: string; url: string } | null>(null)
+  const [linksOpen, setLinksOpen] = useState(false)
   const inSetup = auction?.stage === 'SETUP'
 
   const owners = useQuery({ queryKey: ['owners', auctionId], queryFn: () => api.get<Owner[]>(`/auctions/${auctionId}/owners`) })
@@ -45,9 +48,18 @@ export function OwnersPage() {
   return (
     <div>
       <PageHeader
-        title="Owners"
-        description={auction ? `${owners.data?.length ?? 0} of ${auction.expectedOwners} owners added. Each owner gets their own login.${inSetup ? "" : " Owners can't be added or removed after the auction has started."}` : undefined}
-        actions={isStaff && inSetup && <Button onClick={() => setEditing('new')}>Add owner</Button>}
+        title="Teams & owners"
+        description={auction ? `${owners.data?.length ?? 0} of ${auction.expectedOwners} owners added` : undefined}
+        actions={
+          <>
+            {isAdmin && (
+              <Button variant="secondary" onClick={() => setLinksOpen(true)}>
+                Owner links (no login)
+              </Button>
+            )}
+            {isStaff && inSetup && <Button onClick={() => setEditing('new')}>Add owner</Button>}
+          </>
+        }
       />
       {owners.isLoading ? (
         <LoadingState />
@@ -58,46 +70,33 @@ export function OwnersPage() {
           <EmptyState title="No owners yet" description="Add the team owners who will bid in this auction." action={isStaff && inSetup && <Button onClick={() => setEditing('new')}>Add owner</Button>} />
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {owners.data.map((o) => {
             const full = o.mobile !== undefined
             return (
               <Card key={o.id} className="flex flex-col p-5">
                 <div className="flex items-center gap-3">
-                  <OrgLogo src={o.logoUrl} name={o.teamName} />
+                  <OrgLogo src={o.logoUrl} name={o.teamName} color={teamColor(owners.data.map((x) => ({ ownerId: x.id })), o.id)} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{o.teamName}</p>
                     <p className="truncate text-sm text-slate-500">{o.user.name}</p>
                   </div>
-                  <Avatar name={o.user.name} src={o.photoUrl} />
+                  {o.photoUrl && <Avatar name={o.user.name} src={o.photoUrl} />}
                 </div>
-                <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <dt className="text-xs text-slate-500">Purse</dt>
-                    <dd className="font-semibold tabular-nums">{money(o.purse)}</dd>
-                  </div>
-                  {full && (
-                    <>
-                      <div>
-                        <dt className="text-xs text-slate-500">T-shirt</dt>
-                        <dd className="font-medium">{o.tshirtSize ? `${o.tshirtSize} × ${o.tshirtQty}` : <span className="text-amber-600">Not set</span>}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-xs text-slate-500">Mobile</dt>
-                        <dd>{o.mobile ?? '—'}</dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-xs text-slate-500">Email</dt>
-                        <dd className="truncate">{o.user.email}</dd>
-                      </div>
-                    </>
-                  )}
+                <dl className="mt-4 space-y-2 text-sm">
+                  {[
+                    ['Starting purse', money(o.purse)],
+                    ...(full ? [['Mobile', o.mobile ?? '—'], ['Email', o.user.email], ['T-shirt', o.tshirtSize ? `${o.tshirtSize} × ${o.tshirtQty}` : 'Not set']] : []),
+                    ...(isStaff ? [['Last sign-in', o.user.lastLoginAt ? dateTime(o.user.lastLoginAt) : 'Never']] : []),
+                  ].map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-4">
+                      <dt className="shrink-0 text-slate-500">{k}</dt>
+                      <dd className="truncate font-medium">{v}</dd>
+                    </div>
+                  ))}
                 </dl>
                 {isStaff && (
                   <>
-                    <div className="mt-3">
-                      {o.user.lastLoginAt ? <Badge tone="green">Last sign-in {dateTime(o.user.lastLoginAt)}</Badge> : <Badge tone="amber">Has not signed in yet</Badge>}
-                    </div>
                     <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
                       <Button variant="secondary" size="sm" onClick={() => setEditing(o)}>
                         Edit
@@ -146,6 +145,8 @@ export function OwnersPage() {
       <Modal open={!!link} title={`Login link for ${link?.name ?? ''}`} onClose={() => setLink(null)} footer={<Button onClick={() => setLink(null)}>Done</Button>}>
         {link && <CopyLink url={link.url} />}
       </Modal>
+
+      {linksOpen && <TeamLinks auctionId={auctionId} onClose={() => setLinksOpen(false)} />}
 
       <ConfirmDialog
         open={!!removing}

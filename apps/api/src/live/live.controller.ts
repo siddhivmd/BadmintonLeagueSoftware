@@ -63,6 +63,14 @@ export class LiveController {
     return this.state.snapshot(auctionId);
   }
 
+  @Post('live/undo-bid')
+  @HttpCode(200)
+  @Roles('ADMIN', 'AUCTIONEER')
+  async undoBid(@CurrentUser() user: AuthUser, @Param('auctionId', ParseUUIDPipe) auctionId: string) {
+    await this.live.undoBid(user, auctionId);
+    return this.state.snapshot(auctionId);
+  }
+
   @Post('live/sell')
   @HttpCode(200)
   @Roles('ADMIN', 'AUCTIONEER')

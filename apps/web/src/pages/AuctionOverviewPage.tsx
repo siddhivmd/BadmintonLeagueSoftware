@@ -1,12 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { AuctionTable } from '../components/AuctionTable'
+import { Stat } from '../components/bits'
+import { teamColor } from '../components/TeamMark'
 import { OrgLogo } from '../components/Logo'
 import { PhotoUpload } from '../components/PhotoUpload'
 import { SquadCard } from '../components/Squads'
 import { StageBadge } from '../components/StageBadge'
 import { useToast } from '../components/toast'
-import { Avatar, Button, Card, Checkbox, ConfirmDialog, ErrorState, Input, LoadingState, Modal, Select, cn } from '../components/ui'
+import { Avatar, Button, Card, Checkbox, ConfirmDialog, ErrorState, Input, LoadingState, Modal, PageHeader, Select, cn } from '../components/ui'
+import { describe } from '../lib/audit'
 import { api, errorMessage } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { CATEGORY_LABELS, dateTime, money, TSHIRT_SIZES } from '../lib/format'
@@ -22,16 +26,25 @@ export function AuctionOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{auction.name}</h1>
-          <p className="mt-1 text-sm text-slate-500">{[auction.venue, auction.scheduledAt && dateTime(auction.scheduledAt)].filter(Boolean).join(' · ') || 'No date set'}</p>
-        </div>
-        <StageBadge stage={auction.stage} />
-      </div>
+      <PageHeader
+        title={auction.name}
+        description={[auction.venue, auction.scheduledAt && dateTime(auction.scheduledAt)].filter(Boolean).join(' · ') || 'No date set'}
+        actions={
+          <>
+            <span className="self-center">
+              <StageBadge stage={auction.stage} />
+            </span>
+            {isStaff && (
+              <Link to={`/auctions/${auction.id}/live`} className={cn(linkButton, 'bg-brand-600 text-white hover:bg-brand-700')}>
+                Open live cockpit
+              </Link>
+            )}
+          </>
+        }
+      />
       {isStaff ? (
         <>
-          {auction.stage === 'SETUP' ? <StaffOverview auctionId={auction.id} /> : <AuctionDashboard auction={auction} />}
+          {auction.stage === 'SETUP' ? <StaffOverview auctionId={auction.id} scheduledAt={auction.scheduledAt} /> : <AuctionDashboard auction={auction} />}
           <DisplayLinkCard auctionId={auction.id} />
         </>
       ) : (
@@ -41,17 +54,58 @@ export function AuctionOverviewPage() {
   )
 }
 
-function Stat({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+/** Header button styled as a link. */
+const linkButton = 'inline-flex min-h-10 items-center gap-2 rounded-[10px] px-4 text-sm font-semibold'
+
+function RecentActivity({ auctionId, version }: { auctionId: string; version?: number }) {
+  const q = useQuery({ queryKey: ['activity-recent', auctionId, version], queryFn: () => api.page<AuditLog>(`/auctions/${auctionId}/audit-logs?pageSize=6`) })
   return (
     <Card className="p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-slate-500">{sub}</p>}
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-sm font-bold">Recent activity</h2>
+        <Link to={`/auctions/${auctionId}/activity`} className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
+          Auction history →
+        </Link>
+      </div>
+      {!q.data ? (
+        <p className="text-[13px] text-slate-500">{q.error ? 'Could not load.' : 'Loading…'}</p>
+      ) : q.data.data.length === 0 ? (
+        <p className="text-[13px] text-slate-500">Nothing yet.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100 text-[13px] dark:divide-slate-800">
+          {q.data.data.map((l) => (
+            <li key={l.id} className="flex gap-3 py-2">
+              <time className="w-14 shrink-0 text-slate-500" dateTime={l.createdAt} title={dateTime(l.createdAt)}>
+                {new Date(l.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+              </time>
+              <span className="min-w-0 truncate">{describe(l)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   )
 }
 
-function StaffOverview({ auctionId }: { auctionId: string }) {
+function EventsTable() {
+  const q = useQuery({ queryKey: ['auctions'], queryFn: () => api.get<Auction[]>('/auctions') })
+  if (!q.data?.length) return null
+  return (
+    <Card className="overflow-x-auto">
+      <div className="flex items-center justify-between p-4">
+        <h2 className="text-sm font-bold">Auction events</h2>
+        <Link to="/auctions" className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
+          All tournaments →
+        </Link>
+      </div>
+      <AuctionTable auctions={q.data.slice(0, 5)} />
+    </Card>
+  )
+}
+
+function StaffOverview({ auctionId, scheduledAt }: { auctionId: string; scheduledAt: string | null }) {
+  const [now] = useState(() => Date.now())
+  const days = scheduledAt ? Math.max(0, Math.ceil((new Date(scheduledAt).getTime() - now) / 86_400_000)) : null
   const { isAdmin } = useAuth()
   const r = useQuery({ queryKey: ['readiness', auctionId], queryFn: () => api.get<Readiness>(`/auctions/${auctionId}/readiness`) })
   if (r.isLoading) return <LoadingState />
@@ -62,21 +116,18 @@ function StaffOverview({ auctionId }: { auctionId: string }) {
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Stat label="Owners" value={counts.owners} />
-        <Stat label="Players" value={counts.players} sub={`${counts.available} available · ${counts.sold} sold`} />
-        <Stat label="Elite / Normal" value={`${counts.elite} / ${counts.normal}`} sub={`Elite: ${counts.eliteBatchA} in A, ${counts.eliteBatchB} in B`} />
-        <Stat label="Batch A / B" value={`${counts.batchA} / ${counts.batchB}`} />
-        <Stat label="Total purse" value={money(counts.totalPurse)} sub="across all owners" />
-        <Stat label="Unsold" value={counts.unsold} />
-        <Stat label="Withdrawn" value={counts.withdrawn} />
-        <Stat label="Missing photos" value={counts.playersWithoutPhoto} />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Players registered" value={counts.players} sub={`${counts.elite} Elite · ${counts.normal} Normal · ${counts.playersWithoutPhoto} without photo`} />
+        <Stat label="Teams" value={counts.owners} sub={`Batch A ${counts.batchA} · Batch B ${counts.batchB}`} />
+        <Stat label="Total purse" value={money(counts.totalPurse)} sub="across all teams" />
+        <Stat label="Days to auction" value={days ?? '—'} sub={scheduledAt ? dateTime(scheduledAt) : 'No date set'} />
       </div>
 
+      <div className="grid items-start gap-3.5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <Card className="p-6">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="font-semibold">Ready to start?</h2>
-          <span className={cn('text-sm font-medium', ready ? 'text-brand-700 dark:text-brand-400' : 'text-red-600 dark:text-red-400')}>
+          <span className={cn('text-sm font-medium', ready ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400')}>
             {ready ? 'All required checks pass' : `${problems.filter((c) => c.level === 'error').length} problem(s) block the start`}
           </span>
         </div>
@@ -97,6 +148,9 @@ function StaffOverview({ auctionId }: { auctionId: string }) {
           ))}
         </ul>
       </Card>
+      {isAdmin && <RecentActivity auctionId={auctionId} />}
+      </div>
+      <EventsTable />
     </>
   )
 }
@@ -105,7 +159,7 @@ function CheckRow({ check }: { check: Check }) {
   const styles = {
     error: ['✕', 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'],
     warning: ['!', 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'],
-    ok: ['✓', 'bg-brand-100 text-brand-800 dark:bg-brand-900/40 dark:text-brand-300'],
+    ok: ['✓', 'bg-green-50 text-green-700 dark:bg-green-900/40 dark:text-green-300'],
   }[check.level]
   return (
     <li className="flex items-start gap-3 text-sm">
@@ -122,7 +176,7 @@ function LiveLink({ auction }: { auction: Auction }) {
   return (
     <Link
       to={`/auctions/${auction.id}/live`}
-      className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+      className="inline-flex items-center gap-2 rounded-[10px] bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
     >
       <span className="size-2 animate-pulse rounded-full bg-white" aria-hidden="true" /> Go to live auction
     </Link>
@@ -134,15 +188,9 @@ function AuctionDashboard({ auction }: { auction: Auction }) {
   const { isAdmin } = useAuth()
   const { snapshot: s } = useLive(auction.id)
   const squads = useSquads(auction.id)
-  const activity = useQuery({
-    queryKey: ['activity-recent', auction.id, s?.version],
-    queryFn: () => api.page<AuditLog>(`/auctions/${auction.id}/audit-logs?pageSize=8`),
-    enabled: isAdmin,
-  })
   if (!s || squads.isLoading) return <LoadingState />
   if (squads.error || !squads.data) return <ErrorState message={errorMessage(squads.error)} onRetry={() => squads.refetch()} />
   const { summary, teams, rules } = squads.data
-  const done = s.counts.sold + s.counts.unsold
   const pct = s.counts.total ? Math.round((s.counts.sold / s.counts.total) * 100) : 0
 
   return (
@@ -166,13 +214,12 @@ function AuctionDashboard({ auction }: { auction: Auction }) {
               {s.counts.sold} of {s.counts.total} players sold
             </p>
           </div>
-          <LiveLink auction={auction} />
         </div>
         <div className="mt-4 h-3 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Players sold">
           <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${pct}%` }} />
         </div>
         <p className="mt-2 text-xs text-slate-500">
-          {done} decided · {s.counts.sold} sold · {s.counts.unsold} unsold · {s.counts.available} waiting · {s.counts.withdrawn} withdrawn
+          {s.counts.unsold} unsold · {s.counts.available} still to come{s.counts.withdrawn > 0 && ` · ${s.counts.withdrawn} withdrawn`}
         </p>
       </Card>
 
@@ -186,7 +233,7 @@ function AuctionDashboard({ auction }: { auction: Auction }) {
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="overflow-x-auto xl:col-span-2">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-500 dark:bg-slate-800/50">
               <tr className="border-b border-slate-200 dark:border-slate-800">
                 <th className="px-4 py-3">Team</th>
                 <th className="px-4 py-3 text-right">Left</th>
@@ -200,7 +247,7 @@ function AuctionDashboard({ auction }: { auction: Auction }) {
                 <tr key={t.ownerId} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <OrgLogo src={t.logoUrl} name={t.teamName} size="sm" />
+                      <OrgLogo src={t.logoUrl} name={t.teamName} size="sm" color={teamColor(teams, t.ownerId)} />
                       <span className="truncate font-medium">{t.teamName}</span>
                     </div>
                   </td>
@@ -248,65 +295,9 @@ function AuctionDashboard({ auction }: { auction: Auction }) {
         </Card>
       </div>
 
-      {isAdmin && activity.data && activity.data.data.length > 0 && (
-        <Card className="p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-semibold">Recent activity</h2>
-            <Link to={`/auctions/${auction.id}/activity`} className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-400">
-              Full log →
-            </Link>
-          </div>
-          <ul className="space-y-1 text-sm">
-            {activity.data.data.map((l) => (
-              <li key={l.id} className="flex gap-3">
-                <span className="w-36 shrink-0 text-slate-500">{dateTime(l.createdAt)}</span>
-                <span className="truncate">{describe(l)}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      {isAdmin && <RecentActivity auctionId={auction.id} version={s.version} />}
     </>
   )
-}
-
-function describe(l: AuditLog): string {
-  const m = (l.metadata ?? {}) as Record<string, unknown>
-  switch (l.action) {
-    case 'lot.sell':
-      return `${m.name} sold to ${m.teamName} for ${money(m.price as number)}`
-    case 'lot.bid':
-      return `${m.teamName} bid ${money(m.amount as number)}${m.onBehalf ? ' (floor)' : ''}`
-    case 'lot.open':
-      return `${m.name} on the block`
-    case 'lot.unsold':
-      return `${m.name} unsold`
-    case 'player.undo_sale':
-      return `Sale of ${m.name} undone (${m.reason})`
-    case 'purse.adjust':
-      return `${m.teamName} purse ${(m.amount as number) > 0 ? '+' : ''}${money(m.amount as number)} (${m.reason})`
-    case 'lot.pause':
-      return 'Bidding paused'
-    case 'lot.resume':
-      return 'Bidding resumed'
-    case 'lot.restart_timer':
-      return 'Clock restarted'
-    case 'lot.cancel':
-      return `${m.name} taken off the block`
-    case 'auction.start':
-      return 'Auction started'
-    case 'display.create':
-    case 'display.rotate':
-      return 'Big-screen link created'
-    case 'display.remove':
-      return 'Big-screen link turned off'
-    case 'owner.self_update':
-      return 'An owner updated their details'
-    case 'auction.stage':
-      return `Stage changed to ${String(m.to).toLowerCase().replace('_', ' ')}`
-    default:
-      return l.action.replace(/[._]/g, ' ')
-  }
 }
 
 /** The secret link for the venue projector. Admins create, change or remove it. */
@@ -332,7 +323,7 @@ function DisplayLinkCard({ auctionId }: { auctionId: string }) {
     <Card className="p-6">
       <h2 className="font-semibold">Big screen</h2>
       <p className="mt-1 text-sm text-slate-500">
-        Open this link on the venue projector or TV. It shows the live auction read-only and needs no login, so share it only with the people running the screen.
+        Open this link on the projector or TV. It needs no login, so share it only with the people running the screen.
       </p>
       {link.isLoading ? (
         <LoadingState />
@@ -344,12 +335,12 @@ function DisplayLinkCard({ auctionId }: { auctionId: string }) {
               value={url}
               aria-label="Big screen link"
               onFocus={(e) => e.target.select()}
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
             />
             <Button variant="secondary" onClick={() => navigator.clipboard.writeText(url).then(() => toast.success('Link copied'), () => toast.error('Copy failed'))}>
               Copy
             </Button>
-            <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+            <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-lg border border-slate-200 px-3 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
               Open
             </a>
           </div>
@@ -404,7 +395,7 @@ function OwnerDashboard({ auction }: { auction: Auction }) {
     <div className="space-y-6">
       <Card className="p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <OrgLogo src={me.logoUrl} name={me.teamName} size="lg" />
+          <OrgLogo src={me.logoUrl} name={me.teamName} size="lg" color={teamColor(squads.data?.teams ?? [], me.id)} />
           <div className="flex-1">
             <p className="text-xs font-medium uppercase tracking-wide text-slate-500">My team</p>
             <h2 className="text-xl font-semibold">{me.teamName}</h2>

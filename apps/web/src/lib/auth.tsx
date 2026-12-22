@@ -43,7 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     session.onExpired(clear)
     refreshSession()
-      .then((ok) => (ok ? loadMe() : clear()))
+      // Nobody was signed in: nothing to clear, and clearing would drop what the public big screen just loaded.
+      .then((ok) => (ok ? loadMe() : setStatus('anonymous')))
       .catch(clear)
   }, [clear, loadMe])
 

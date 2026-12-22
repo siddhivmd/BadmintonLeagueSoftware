@@ -38,7 +38,8 @@ export function UsersPage() {
 
   return (
     <div>
-      <PageHeader title="Accounts" description="Admins, auctioneers and owners. Owners are added from an auction's Owners page." actions={<Button onClick={() => setAdding(true)}>Add staff</Button>} />
+      <PageHeader title="Users & roles" description="Admins, auctioneers and owners. Owners are added from an auction's Owners page." actions={<Button onClick={() => setAdding(true)}>Add staff</Button>} />
+      <div className="grid items-start gap-3.5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <Card>
         <div className="border-b border-slate-200 p-4 dark:border-slate-800">
           <input
@@ -50,7 +51,7 @@ export function UsersPage() {
               setSearch(e.target.value)
               setPage(1)
             }}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm sm:max-w-xs dark:border-slate-700 dark:bg-slate-900"
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm sm:max-w-xs dark:border-slate-700 dark:bg-slate-900"
           />
         </div>
         {users.isLoading ? (
@@ -92,6 +93,8 @@ export function UsersPage() {
           </>
         )}
       </Card>
+      <Permissions />
+      </div>
       <AddStaffModal
         open={adding}
         onClose={() => setAdding(false)}
@@ -138,5 +141,52 @@ function AddStaffModal({ open, onClose, onCreated }: { open: boolean; onClose():
         </div>
       </form>
     </Modal>
+  )
+}
+
+/** What the server allows each role to do. */
+const PERMISSIONS: [string, string, string, string][] = [
+  ['Set rules and budgets', '✓', '—', '—'],
+  ['Add, import and edit players', '✓', '—', '—'],
+  ['Open, pause and close bidding', '✓', '✓', '—'],
+  ['Enter a floor bid for a team', '✓', '✓', '—'],
+  ['Mark sold / unsold', '✓', '✓', '—'],
+  ['Undo a sale (reason required)', '✓', '✓', '—'],
+  ['Bid', '—', '—', 'Own team'],
+  ["See other teams' purses", '✓', '✓', '✓'],
+  ['Auction history', '✓', '—', '—'],
+]
+
+function Permissions() {
+  return (
+    <Card className="overflow-x-auto">
+      <h2 className="p-4 text-sm font-bold">Permissions</h2>
+      <table className="w-full text-[13px]">
+        <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/50">
+          <tr>
+            <th className="px-4 py-2.5 text-left font-semibold">Action</th>
+            {['Admin', 'Auctioneer', 'Owner'].map((r) => (
+              <th key={r} className="px-2 py-2.5 font-semibold">
+                {r}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          {PERMISSIONS.map(([action, ...who]) => (
+            <tr key={action}>
+              <th scope="row" className="px-4 py-2.5 text-left font-semibold">
+                {action}
+              </th>
+              {who.map((w, i) => (
+                <td key={i} className="px-2 py-2.5 text-center">
+                  {w}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   )
 }

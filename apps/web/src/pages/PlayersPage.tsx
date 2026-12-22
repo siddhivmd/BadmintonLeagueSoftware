@@ -1,16 +1,26 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { PhotoUpload } from '../components/PhotoUpload'
 import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader, Pagination, Select, Textarea, cn } from '../components/ui'
 import { useToast } from '../components/toast'
 import { api, ApiError, errorMessage } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { CATEGORY_LABELS, money, SKILL_LABELS, STATUS_LABELS } from '../lib/format'
+import { playCodes } from '../lib/squad'
 import type { Batch, Category, Gender, Player, PlayerStatus, SkillLevel } from '../lib/types'
 import { useAuction } from '../lib/useAuction'
 
 const STATUS_TONE: Record<PlayerStatus, 'green' | 'neutral' | 'amber' | 'red'> = { AVAILABLE: 'neutral', SOLD: 'green', UNSOLD: 'amber', WITHDRAWN: 'red' }
 const opts = <T extends string>(labels: Record<T, string>, all: string) => [{ value: '', label: all }, ...Object.entries<string>(labels).map(([value, label]) => ({ value, label }))]
+const CHIPS: { label: string; set?: Record<string, string> }[] = [
+  { label: 'All' },
+  { label: 'Available', set: { status: 'AVAILABLE' } },
+  { label: 'Sold', set: { status: 'SOLD' } },
+  { label: 'Unsold', set: { status: 'UNSOLD' } },
+  { label: 'Withdrawn', set: { status: 'WITHDRAWN' } },
+  { label: 'No photo', set: { missingPhoto: 'true' } },
+]
 
 export function PlayersPage() {
   const { isAdmin, isStaff } = useAuth()
@@ -86,19 +96,38 @@ export function PlayersPage() {
       />
 
       <Card>
-        <div className="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-200 p-4 dark:border-slate-800">
           <input
             type="search"
             placeholder="Search name, city or #"
             aria-label="Search players"
             value={filters.search}
             onChange={setFilter('search')}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            className="w-full rounded-[10px] border border-slate-200 bg-white px-3 py-2 text-sm sm:w-56 dark:border-slate-700 dark:bg-slate-900"
           />
-          <Select aria-label="Category" value={filters.category} onChange={setFilter('category')} options={opts(CATEGORY_LABELS, 'All categories')} />
-          <Select aria-label="Batch" value={filters.batch} onChange={setFilter('batch')} options={[{ value: '', label: 'All batches' }, { value: 'A', label: 'Batch A' }, { value: 'B', label: 'Batch B' }]} />
-          <Select aria-label="Status" value={filters.status} onChange={setFilter('status')} options={opts(STATUS_LABELS, 'All statuses')} />
-          <Select aria-label="Photo" value={filters.missingPhoto} onChange={setFilter('missingPhoto')} options={[{ value: '', label: 'Any photo' }, { value: 'true', label: 'Missing photo' }]} />
+          <Select aria-label="Category" className="w-auto!" value={filters.category} onChange={setFilter('category')} options={opts(CATEGORY_LABELS, 'Elite and Normal')} />
+          <Select aria-label="Batch" className="w-auto!" value={filters.batch} onChange={setFilter('batch')} options={opts({ A: 'Batch A', B: 'Batch B' }, 'Both batches')} />
+          <div className="flex flex-wrap gap-1.5 xl:ml-auto" role="group" aria-label="Status">
+            {CHIPS.map(({ label, set }) => {
+              const on = set ? Object.entries(set).every(([k, v]) => filters[k as keyof typeof filters] === v) : !filters.status && !filters.missingPhoto
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    const off = set && Object.fromEntries(Object.keys(set).map((k) => [k, '']))
+                    setFilters(set ? { ...filters, ...(on ? off : set) } : { ...filters, status: '', missingPhoto: '' })
+                    setPage(1)
+                    setSelected(new Set())
+                  }}
+                  className={cn('min-h-9 rounded-full border px-3 text-[13px] font-semibold', on ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900')}
+                >
+                  {label}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         {isAdmin && selected.size > 0 && (
@@ -121,9 +150,9 @@ export function PlayersPage() {
           <EmptyState title="No players match" description={Object.values(filters).some(Boolean) ? 'Try clearing the filters.' : 'Add players one by one or import a CSV.'} />
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/50">
+                <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-500 dark:bg-slate-800/50">
                   <tr>
                     {isAdmin && (
                       <th scope="col" className="w-10 px-4 py-3">
@@ -131,10 +160,10 @@ export function PlayersPage() {
                       </th>
                     )}
                     <th scope="col" className="px-4 py-3 font-medium">Player</th>
+                    <th scope="col" className="hidden px-4 py-3 font-medium lg:table-cell">Age</th>
+                    <th scope="col" className="hidden px-4 py-3 font-medium lg:table-cell">Plays</th>
                     <th scope="col" className="px-4 py-3 font-medium">Category</th>
-                    <th scope="col" className="px-4 py-3 font-medium">Batch</th>
-                    <th scope="col" className="hidden px-4 py-3 font-medium md:table-cell">Skill</th>
-                    <th scope="col" className="px-4 py-3 text-right font-medium">Base price</th>
+                    <th scope="col" className="whitespace-nowrap px-4 py-3 text-right font-medium">Base price</th>
                     <th scope="col" className="px-4 py-3 font-medium">Status</th>
                     {isStaff && <th scope="col" className="px-4 py-3"><span className="sr-only">Actions</span></th>}
                   </tr>
@@ -151,30 +180,35 @@ export function PlayersPage() {
                         <div className="flex items-center gap-3">
                           <Avatar name={p.name} src={p.photoUrl} />
                           <div className="min-w-0">
-                            <p className="font-medium">
-                              <span className="text-slate-400">#{p.number}</span> {p.name}
+                            <p className="whitespace-nowrap font-medium">
+                              <span className="text-slate-400">#{p.number}</span>{' '}
+                              <Link to={`/auctions/${auctionId}/players/${p.id}`} className="font-semibold hover:underline">
+                                {p.name}
+                              </Link>
                             </p>
-                            <p className="text-xs text-slate-500">{[p.city, p.mobile].filter(Boolean).join(' · ')}</p>
+                            <p className="truncate text-xs text-slate-500">{p.profile?.club ?? p.city}</p>
                           </div>
                         </div>
                       </td>
+                      <td className="hidden px-4 py-3 lg:table-cell">{p.profile?.age ?? '—'}</td>
+                      <td className="hidden whitespace-nowrap px-4 py-3 lg:table-cell">{playCodes(p).join(', ') || '—'}</td>
                       <td className="px-4 py-3">
-                        <Badge tone={p.category === 'ELITE' ? 'amber' : 'neutral'}>{CATEGORY_LABELS[p.category]}</Badge>
+                        <span className={cn('whitespace-nowrap', p.category === 'ELITE' && 'font-semibold')}>
+                          {CATEGORY_LABELS[p.category]} · {p.batch}
+                        </span>
                       </td>
-                      <td className="px-4 py-3">
-                        <Badge tone="blue">Batch {p.batch}</Badge>
-                      </td>
-                      <td className="hidden px-4 py-3 md:table-cell">{p.skillLevel ? SKILL_LABELS[p.skillLevel] : '—'}</td>
                       <td className="px-4 py-3 text-right tabular-nums">
                         {money(p.effectiveBasePrice)}
                         {p.basePrice !== null && <span className="block text-xs text-slate-500">custom</span>}
                       </td>
-                      <td className="px-4 py-3">
-                        <Badge tone={STATUS_TONE[p.status]}>{STATUS_LABELS[p.status]}</Badge>
-                        {p.status === 'SOLD' && p.soldTo && (
-                          <span className="block text-xs text-slate-500">
-                            {p.soldTo.teamName} · {money(p.soldPrice)}
-                          </span>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {p.status === 'SOLD' && p.soldTo ? (
+                          <>
+                            <span className="block font-semibold text-green-700 dark:text-green-400">Sold {money(p.soldPrice)}</span>
+                            <span className="block text-xs text-slate-500">{p.soldTo.teamName}</span>
+                          </>
+                        ) : (
+                          <Badge tone={STATUS_TONE[p.status]}>{STATUS_LABELS[p.status]}</Badge>
                         )}
                       </td>
                       {isStaff && (
@@ -379,7 +413,7 @@ function ImportModal({ open, auctionId, onClose, onImported }: { open: boolean; 
           Required columns: <code>name</code>, <code>category</code> (ELITE/NORMAL), <code>batch</code> (A/B). Optional: mobile, gender, skillLevel, city, basePrice. If any row is wrong, nothing is imported.
         </p>
         <div className="flex flex-wrap gap-2">
-          <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+          <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
             Choose file
             <input type="file" accept=".csv,text/csv" className="sr-only" onChange={async (e) => setCsv((await e.target.files?.[0]?.text()) ?? '')} />
           </label>

@@ -53,7 +53,7 @@ export function LoginPage() {
       </form>
       <p className="mt-6 text-center text-sm text-slate-500">Accounts are created by the auction admin.</p>
 
-      <div className="mt-8 rounded-lg border border-dashed border-slate-300 p-4 dark:border-slate-700">
+      <div className="mt-8 rounded-lg border border-dashed border-slate-200 p-4 dark:border-slate-700">
         <p className="text-xs text-slate-500">
           <span className="font-semibold uppercase tracking-wide">Demo accounts</span> · password <code className="font-mono">Demo@1234</code>
         </p>

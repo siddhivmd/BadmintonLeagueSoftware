@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
-import { Logo } from '../components/Logo'
+import { SoldSplash } from '../components/SoldMoment'
+import { teamColor, teamInitials } from '../components/TeamMark'
 import { cn } from '../components/ui'
 import { errorMessage } from '../lib/api'
-import { CATEGORY_LABELS, money, stageLabel } from '../lib/format'
-import { useCountdown, useDisplay } from '../lib/live'
+import { CATEGORY_LABELS, money, shortMoney, stageLabel } from '../lib/format'
+import { latestSales, useCountdown, useDisplay, type Connection } from '../lib/live'
 import type { LivePlayer, LiveSnapshot, Squads } from '../lib/types'
 
 /**
@@ -27,60 +28,71 @@ export function DisplayPage() {
     )
   }
 
+  if (s.roomBidding) return <SalesBoard s={s} squads={squads} connection={connection} />
+
+  const max = squads?.rules.maxPlayersPerOwner
+  const earlier = (squads?.teams ?? [])
+    .flatMap((t) => t.players.map((p) => ({ ...p, teamName: t.teamName })))
+    .filter((p) => p.id !== s.lastResult?.player.id && p.id !== s.lastResult?.secondPlayer?.id)
+    .sort((a, b) => b.soldAt.localeCompare(a.soldAt))
+    .slice(0, 1)
+
   return (
     <Screen>
-      <header className="flex items-center gap-6 border-b border-white/10 px-8 py-4">
-        <Logo inverted />
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-semibold">{s.name}</h1>
-          {venue && <p className="truncate text-sm text-slate-400">{venue}</p>}
+      <header className="flex items-center gap-5 px-7 pb-3 pt-5">
+        <div className="flex min-w-0 flex-1 items-center gap-4">
+          <h1 className="truncate font-tv text-3xl font-bold uppercase">{s.name}</h1>
+          <span className={cn('shrink-0 rounded-full px-3 py-1 text-sm font-bold', connection === 'live' ? 'bg-red-500/20 text-red-300' : 'animate-pulse bg-amber-500/20 text-amber-300')}>
+            {connection === 'live' ? (s.stage === 'SETUP' ? 'STARTING SOON' : s.stage === 'COMPLETED' ? 'COMPLETED' : '● LIVE') : 'RECONNECTING'}
+          </span>
+          <span className="truncate text-sm text-indigo-200/80">{[stageLabel(s.stage, s.mode), venue].filter(Boolean).join(' · ')}</span>
         </div>
-        <span className="rounded-full bg-brand-500/20 px-4 py-1 text-lg font-medium text-brand-300">{stageLabel(s.stage, s.mode)}</span>
-        <span className={cn('size-3 rounded-full', connection === 'live' ? 'bg-brand-400' : 'animate-pulse bg-amber-400')} title={connection} />
+        <Count n={s.counts.sold} label="sold" />
+        <Count n={s.counts.unsold} label="unsold" />
+        <Count n={s.counts.available} label="to go" />
+        {squads?.summary.topBuys[0] && <Count n={shortMoney(squads.summary.topBuys[0].price)} label="top buy" gold />}
         <FullscreenButton />
       </header>
 
-      <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_26rem] gap-6 p-6">
-        <section className="flex min-h-0 flex-col gap-6">
-          {s.lot ? <OnTheBlock s={s} /> : <Between s={s} squads={squads} />}
-        </section>
-        <aside className="min-h-0 overflow-hidden rounded-2xl bg-white/5 p-4">
-          <h2 className="mb-3 px-2 text-sm font-medium uppercase tracking-widest text-slate-400">Teams</h2>
-          <ul className="space-y-2">
-            {s.teams.map((t) => {
-              const leading = s.lot?.leaderOwnerId === t.ownerId
-              return (
-                <li key={t.ownerId} className={cn('flex items-center gap-3 rounded-xl px-3 py-3 transition-colors', leading ? 'bg-brand-500/25 ring-2 ring-brand-400' : 'bg-white/5')}>
-                  <img src={t.logoUrl || '/demo/teams/default.svg'} alt="" className="size-11 shrink-0 rounded-lg object-cover" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-lg font-semibold">{t.teamName}</p>
-                    <p className="text-sm text-slate-400">
-                      {t.players} player{t.players === 1 ? '' : 's'} · {t.elite} Elite · {t.batchA} Batch A
-                    </p>
-                  </div>
-                  <p className="text-right text-xl font-semibold tabular-nums">{money(t.balance)}</p>
-                </li>
-              )
-            })}
-          </ul>
-        </aside>
-      </main>
+      <main className="flex min-h-0 flex-1 px-7">{s.lot ? <OnTheBlock s={s} /> : <Between s={s} squads={squads} />}</main>
 
-      <footer className="flex gap-8 border-t border-white/10 px-8 py-3 text-lg text-slate-400">
-        <span>
-          Sold <strong className="text-white">{s.counts.sold}</strong>
-        </span>
-        <span>
-          Unsold <strong className="text-white">{s.counts.unsold}</strong>
-        </span>
-        <span>
-          Waiting <strong className="text-white">{s.counts.available}</strong>
-        </span>
-        {squads && (
-          <span className="ml-auto">
-            Total spent <strong className="text-white">{money(squads.summary.spent)}</strong>
+      <ul className="grid auto-cols-fr grid-flow-col gap-2 px-7 py-4">
+        {s.teams.map((t) => {
+          const leading = s.lot?.leaderOwnerId === t.ownerId
+          return (
+            <li
+              key={t.ownerId}
+              style={{ borderTopColor: leading ? 'var(--color-gold)' : teamColor(s.teams, t.ownerId) }}
+              className={cn('min-w-0 rounded-xl border-t-4 bg-stage-panel px-3 py-2', leading && 'ring-2 ring-gold')}
+            >
+              <p className="truncate font-tv text-lg font-bold uppercase">{t.teamName}</p>
+              <p className="font-tv text-2xl font-extrabold leading-tight">{shortMoney(t.balance)}</p>
+              <p className="text-xs text-indigo-200/80">
+                {t.players}
+                {max && `/${max}`} players
+              </p>
+            </li>
+          )
+        })}
+      </ul>
+
+      <footer className="flex gap-6 border-t border-white/10 bg-black/20 px-7 py-3 text-base">
+        <span className="font-bold text-gold">LATEST</span>
+        {s.lastResult ? (
+          <span className={cn('truncate', s.lastResult.result === 'UNSOLD' && 'text-red-300')}>
+            {s.lastResult.result} {s.lastResult.player.name}
+            {s.lastResult.secondPlayer && ` & ${s.lastResult.secondPlayer.name}`}
+            {s.lastResult.result === 'SOLD' && ` → ${s.lastResult.teamName} ${money(s.lastResult.price)}`}
           </span>
+        ) : (
+          <span className="text-indigo-200/80">No results yet</span>
         )}
+        {earlier.map((p) => (
+          <span key={p.id} className="hidden truncate border-l border-white/15 pl-6 xl:inline">
+            SOLD {p.name} → {p.teamName} {money(p.price)}
+          </span>
+        ))}
+        {squads && <span className="ml-auto shrink-0 text-indigo-200/80">Total spent <strong className="text-white">{money(squads.summary.spent)}</strong></span>}
       </footer>
 
       <SoldSplash s={s} />
@@ -88,8 +100,72 @@ export function DisplayPage() {
   )
 }
 
+/** Room bidding: the screen shows only what has been sold and what each team has left. */
+function SalesBoard({ s, squads, connection }: { s: LiveSnapshot; squads: Squads | undefined; connection: Connection }) {
+  const sales = latestSales(squads).slice(0, 6)
+  const many = s.teams.length > 8
+  return (
+    <Screen>
+      <header className="flex items-center gap-5 px-8 pb-5 pt-6">
+        <h1 className="min-w-0 flex-1 truncate font-tv text-4xl font-bold uppercase">{s.name}</h1>
+        {connection !== 'live' && <span className="shrink-0 animate-pulse rounded-full bg-amber-500/20 px-3 py-1 text-sm font-bold text-amber-300">RECONNECTING</span>}
+        <FullscreenButton />
+      </header>
+      <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-8 px-8 pb-8">
+        <section className="flex min-h-0 flex-col">
+          <h2 className="mb-3 font-tv text-2xl font-bold uppercase text-gold">Latest sales</h2>
+          {sales.length === 0 ? (
+            <p className="flex flex-1 items-center justify-center rounded-[18px] bg-stage-panel font-tv text-4xl font-bold uppercase text-indigo-200/80">{s.stage === 'SETUP' ? 'The auction starts soon' : 'No sales yet'}</p>
+          ) : (
+            <ol className="grid min-h-0 flex-1 grid-rows-[2fr_repeat(5,minmax(0,1fr))] gap-2">
+              {sales.map((p, i) =>
+                i === 0 ? (
+                  <li key={p.id} className="sale-new flex min-h-0 items-center gap-6 rounded-2xl bg-gold p-4 pr-7 text-stage">
+                    {p.photoUrl && <img src={p.photoUrl} alt="" className="aspect-square h-full rounded-xl object-cover" />}
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 font-tv text-[clamp(2rem,3.4vw,4.75rem)] font-extrabold uppercase leading-[0.95]">{p.name}</p>
+                      <p className="mt-2 truncate text-[clamp(1.1rem,1.5vw,2.1rem)] font-bold leading-tight">{p.teamName}</p>
+                    </div>
+                    <p className="shrink-0 font-tv text-[clamp(2.5rem,4vw,5.75rem)] font-extrabold leading-none">{money(p.price)}</p>
+                  </li>
+                ) : (
+                  <li key={p.id} className="flex min-h-0 items-center gap-6 rounded-xl bg-stage-panel px-7">
+                    <p className="min-w-0 flex-1 truncate font-tv text-[clamp(1.35rem,2vw,2.8rem)] font-bold uppercase leading-tight">{p.name}</p>
+                    <p className="min-w-0 max-w-[34%] truncate text-[clamp(0.9rem,1.1vw,1.6rem)] text-indigo-200/80">{p.teamName}</p>
+                    <p className="w-[21%] shrink-0 text-right font-tv text-[clamp(1.5rem,2.2vw,3.1rem)] font-extrabold leading-none">{money(p.price)}</p>
+                  </li>
+                ),
+              )}
+            </ol>
+          )}
+        </section>
+        <section className="flex min-h-0 flex-col">
+          <h2 className="mb-3 font-tv text-2xl font-bold uppercase text-gold">Purse left</h2>
+          <ul className={cn('grid min-h-0 flex-1 auto-rows-fr gap-2', many && 'grid-cols-2')}>
+            {s.teams.map((t) => (
+              <li key={t.ownerId} style={{ borderLeftColor: teamColor(s.teams, t.ownerId) }} className={cn('flex min-h-0 min-w-0 rounded-xl border-l-[6px] bg-stage-panel px-5', many ? 'flex-col justify-center' : 'items-center justify-between gap-4')}>
+                <span className="truncate font-tv text-[clamp(1.25rem,1.8vw,2.5rem)] font-bold uppercase leading-tight">{t.teamName}</span>
+                <span className="shrink-0 font-tv text-[clamp(1.5rem,2.3vw,3.25rem)] font-extrabold leading-none">{money(t.balance)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </main>
+      <SoldSplash s={s} />
+    </Screen>
+  )
+}
+
+function Count({ n, label, gold }: { n: string | number; label: string; gold?: boolean }) {
+  return (
+    <span className="shrink-0 text-sm text-indigo-200/80">
+      <strong className={cn('font-tv text-2xl font-extrabold', gold ? 'text-gold' : 'text-white')}>{n}</strong> {label}
+    </span>
+  )
+}
+
 function Screen({ children }: { children: React.ReactNode }) {
-  return <div className="flex h-dvh flex-col overflow-hidden bg-slate-950 text-white">{children}</div>
+  return <div className="flex h-dvh flex-col overflow-hidden bg-stage text-white">{children}</div>
 }
 
 function FullscreenButton() {
@@ -104,7 +180,7 @@ function FullscreenButton() {
     <button
       type="button"
       onClick={() => void document.documentElement.requestFullscreen()}
-      className="rounded-lg border border-white/20 px-3 py-1.5 text-sm text-slate-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-400"
+      className="rounded-lg border border-white/20 px-3 py-1.5 text-sm text-slate-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-gold"
     >
       Full screen
     </button>
@@ -112,14 +188,8 @@ function FullscreenButton() {
 }
 
 function PlayerPhoto({ player, className }: { player: Pick<LivePlayer, 'name' | 'photoUrl'>; className?: string }) {
-  if (player.photoUrl) return <img src={player.photoUrl} alt="" className={cn('rounded-3xl object-cover', className)} />
-  const initials = player.name
-    .split(/\s+/)
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase()
-  return <div className={cn('flex items-center justify-center rounded-3xl bg-brand-900 text-7xl font-bold text-brand-200', className)}>{initials}</div>
+  if (player.photoUrl) return <img src={player.photoUrl} alt="" className={cn('rounded-[18px] object-cover', className)} />
+  return <div className={cn('flex items-center justify-center rounded-[18px] bg-stage-panel font-tv text-7xl font-extrabold text-indigo-200/60', className)}>{teamInitials(player.name)}</div>
 }
 
 function OnTheBlock({ s }: { s: LiveSnapshot }) {
@@ -128,44 +198,83 @@ function OnTheBlock({ s }: { s: LiveSnapshot }) {
   const ms = useCountdown(s)
   const secs = ms === null ? null : Math.ceil(ms / 1000)
   const ended = ms === 0 && !s.paused
+  const urgent = !s.paused && secs !== null && secs <= 5
+  const pair = players.length > 1
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-6 rounded-2xl bg-white/5 p-8">
-      <div className="flex min-h-0 flex-1 items-center gap-10">
-        <div className={cn('flex h-full shrink-0 gap-4', players.length > 1 && 'max-h-80 flex-col')}>
-          {players.map((p) => (
-            <PlayerPhoto key={p.id} player={p} className={cn('aspect-square', players.length > 1 ? 'min-h-0 flex-1' : 'h-full max-h-80')} />
-          ))}
-        </div>
-        <div className="min-w-0 flex-1 space-y-4">
-          {lot.pick === 'PAIR' && <p className="text-2xl font-semibold text-brand-300">Doubles pair · requested by {lot.pickedByTeamName}</p>}
-          {players.map((p) => (
-            <div key={p.id}>
-              <p className="text-2xl text-slate-400">#{p.number}</p>
-              <h2 className={cn('font-bold leading-tight tracking-tight', players.length > 1 ? 'text-5xl' : 'text-6xl')}>{p.name}</h2>
-              <div className="mt-3 flex flex-wrap gap-3 text-xl">
-                <span className={cn('rounded-full px-4 py-1 font-semibold', p.category === 'ELITE' ? 'bg-amber-400 text-amber-950' : 'bg-white/15')}>{CATEGORY_LABELS[p.category]}</span>
-                <span className="rounded-full bg-sky-500/25 px-4 py-1 font-semibold text-sky-200">Batch {p.batch}</span>
-                {p.city && <span className="rounded-full bg-white/10 px-4 py-1">{p.city}</span>}
+    <div className="grid min-h-0 w-full grid-cols-[21%_minmax(0,1fr)_33%] gap-5">
+      <div className="flex min-h-0 flex-col gap-4">
+        {players.map((p) => (
+          <PlayerPhoto key={p.id} player={p} className="min-h-0 w-full flex-1" />
+        ))}
+      </div>
+      <div className="flex min-h-0 min-w-0 flex-col gap-6 overflow-hidden">
+        {players.map((p) => (
+          <div key={p.id}>
+            <div className="flex flex-wrap gap-2 text-sm font-bold uppercase">
+              <span className="rounded-full bg-gold px-3 py-1 text-stage">Player {p.number}</span>
+              <span className="rounded-full border border-white/25 px-3 py-1">
+                {CATEGORY_LABELS[p.category]} · Batch {p.batch}
+              </span>
+              {(p.profile?.plays ?? [p.city]).filter(Boolean).map((x) => (
+                <span key={x} className="rounded-full border border-white/25 px-3 py-1">
+                  {x}
+                </span>
+              ))}
+            </div>
+            <h2 className={cn('mt-4 break-words font-tv font-extrabold uppercase leading-[0.95]', pair ? 'text-[clamp(2.5rem,4.5vw,5rem)]' : 'text-[clamp(3rem,6vw,7.5rem)]')}>{p.name}</h2>
+          </div>
+        ))}
+        <dl className="flex flex-wrap gap-x-10 gap-y-3">
+          {(
+            [
+              ['Age', !pair && lot.player.profile?.age],
+              ['State rank', !pair && lot.player.profile?.rank && `#${lot.player.profile.rank}`],
+              ['Win–loss', !pair && lot.player.profile?.record],
+              ['Base price', shortMoney(lot.basePrice)],
+            ] as const
+          )
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k} className="flex flex-col-reverse">
+                <dt className="text-indigo-200/80">{k}</dt>
+                <dd className="font-tv text-4xl font-extrabold">{v}</dd>
+              </div>
+            ))}
+        </dl>
+        {!pair && lot.player.profile?.season && (
+          <p className="mt-auto rounded-[18px] bg-stage-panel px-5 py-4 text-lg">
+            <strong>Last season:</strong> {lot.player.profile.season}
+          </p>
+        )}
+        {lot.pick === 'PAIR' && <p className="mt-auto rounded-[18px] bg-stage-panel px-5 py-4 text-lg">Doubles pair · requested by {lot.pickedByTeamName}</p>}
+      </div>
+      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[18px] bg-stage-panel p-6">
+        <p className="text-sm uppercase tracking-widest text-indigo-200/80">Current bid</p>
+        <p className="font-tv text-[clamp(3.5rem,7vw,8.5rem)] font-extrabold leading-none text-gold">{lot.currentBid === null ? '—' : money(lot.currentBid)}</p>
+        <p className="mt-2 break-words font-tv text-4xl font-bold uppercase">{lot.leaderTeamName ?? 'Waiting for bids'}</p>
+        <div className="mt-auto pt-4">
+          {secs !== null && (
+            <div role="timer" className={s.paused ? 'text-indigo-200/80' : urgent ? 'text-red-400' : 'text-gold'}>
+              <div className="flex items-end justify-between font-tv font-bold uppercase">
+                <span className="text-2xl">{s.paused ? 'Paused' : ended ? 'Time up' : urgent && lot.leaderOwnerId ? 'Going twice' : secs <= 10 && lot.leaderOwnerId ? 'Going once' : 'Bidding open'}</span>
+                <span className="text-6xl leading-none">
+                  {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+                </span>
+              </div>
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
+                <div className="h-full rounded-full bg-current" style={{ width: `${Math.min(100, ((ms ?? 0) / (s.countdownSeconds * 1000)) * 100)}%` }} />
               </div>
             </div>
-          ))}
-          <p className="text-2xl text-slate-400">Base price {money(lot.basePrice)}</p>
-        </div>
-        {secs !== null && (
-          <div className="shrink-0 text-center" role="timer">
-            <div className={cn('font-mono text-9xl font-bold tabular-nums', s.paused ? 'text-slate-500' : ended || secs <= 5 ? 'text-red-400' : 'text-white')}>{ended ? 0 : secs}</div>
-            <div className="text-xl uppercase tracking-widest text-slate-400">{s.paused ? 'Paused' : ended ? 'Time up' : 'seconds'}</div>
-          </div>
-        )}
-      </div>
-      <div className="grid grid-cols-2 gap-6 rounded-2xl bg-black/30 p-6">
-        <div>
-          <p className="text-lg uppercase tracking-widest text-slate-400">Current bid</p>
-          <p className="text-7xl font-bold tabular-nums text-brand-300">{lot.currentBid === null ? '—' : money(lot.currentBid)}</p>
-        </div>
-        <div className="min-w-0">
-          <p className="text-lg uppercase tracking-widest text-slate-400">Highest bidder</p>
-          <p className="truncate text-5xl font-semibold">{lot.leaderTeamName ?? 'Waiting for bids'}</p>
+          )}
+          {lot.bids.length > 1 && (
+            <p className="mt-3 line-clamp-2 text-sm text-indigo-200/80">
+              Last bids:{' '}
+              {lot.bids
+                .slice(1, 4)
+                .map((b) => `${b.teamName} ${shortMoney(b.amount)}`)
+                .join(' · ')}
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -175,9 +284,9 @@ function OnTheBlock({ s }: { s: LiveSnapshot }) {
 function Between({ s, squads }: { s: LiveSnapshot; squads: Squads | undefined }) {
   const r = s.lastResult
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-6">
-      <div className="rounded-2xl bg-white/5 p-8 text-center">
-        <p className="text-5xl font-bold">
+    <div className="grid min-h-0 w-full flex-1 grid-rows-[auto_minmax(0,1fr)] gap-6">
+      <div className="rounded-[18px] bg-stage-panel p-8 text-center">
+        <p className="font-tv text-6xl font-extrabold uppercase">
           {s.stage === 'SETUP' ? 'The auction starts soon' : s.stage === 'COMPLETED' ? 'Auction complete' : s.turn ? `${s.turn.teamName} is choosing the next lot…` : 'Next player coming up…'}
         </p>
         {r && s.stage !== 'SETUP' && (
@@ -186,7 +295,7 @@ function Between({ s, squads }: { s: LiveSnapshot; squads: Squads | undefined })
             {r.secondPlayer && ` & #${r.secondPlayer.number} ${r.secondPlayer.name}`} —{' '}
             {r.result === 'SOLD' ? (
               <>
-                sold to <strong className="text-white">{r.teamName}</strong> for <strong className="text-brand-300">{money(r.price)}</strong>
+                sold to <strong className="text-white">{r.teamName}</strong> for <strong className="text-gold">{money(r.price)}</strong>
               </>
             ) : (
               'unsold'
@@ -195,52 +304,22 @@ function Between({ s, squads }: { s: LiveSnapshot; squads: Squads | undefined })
         )}
       </div>
       {squads && squads.summary.topBuys.length > 0 && (
-        <div className="min-h-0 overflow-hidden rounded-2xl bg-white/5 p-6">
+        <div className="min-h-0 overflow-hidden rounded-[18px] bg-stage-panel p-6">
           <h2 className="mb-4 text-sm font-medium uppercase tracking-widest text-slate-400">Top buys</h2>
           <ol className="space-y-3">
             {squads.summary.topBuys.map((b, i) => (
               <li key={b.playerId} className="flex items-center gap-4 text-2xl">
                 <span className="w-8 text-slate-500">{i + 1}</span>
-                <PlayerPhoto player={b} className="size-14 rounded-xl text-xl" />
+                <PlayerPhoto player={b} className="size-14 text-xl" />
                 <span className="min-w-0 flex-1 truncate">
                   {b.name} <span className="text-slate-400">→ {b.teamName}</span>
                 </span>
-                <span className="font-semibold tabular-nums text-brand-300">{money(b.price)}</span>
+                <span className="font-semibold tabular-nums text-gold">{money(b.price)}</span>
               </li>
             ))}
           </ol>
         </div>
       )}
-    </div>
-  )
-}
-
-/** A short full-screen "SOLD" moment after each sale made while this screen is open. */
-function SoldSplash({ s }: { s: LiveSnapshot }) {
-  const seen = useRef(s.lastResult?.at ?? null)
-  const [show, setShow] = useState<LiveSnapshot['lastResult']>(null)
-  const r = s.lastResult
-  useEffect(() => {
-    if (!r || r.at === seen.current) return
-    seen.current = r.at
-    if (r.result !== 'SOLD') return
-    const open = setTimeout(() => setShow(r), 0)
-    const close = setTimeout(() => setShow(null), 4500)
-    return () => {
-      clearTimeout(open)
-      clearTimeout(close)
-    }
-  }, [r])
-  if (!show) return null
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/90 text-center motion-safe:animate-[fadein_200ms_ease-out]" role="status" aria-live="assertive">
-      <p className="text-[10rem] font-black leading-none tracking-tight text-brand-400">SOLD</p>
-      <p className="mt-6 text-5xl font-semibold">{show.player.name}
-        {show.secondPlayer && ` & ${show.secondPlayer.name}`}
-      </p>
-      <p className="mt-4 text-4xl text-slate-300">
-        to <strong className="text-white">{show.teamName}</strong> for <strong className="text-brand-300">{money(show.price)}</strong>
-      </p>
     </div>
   )
 }

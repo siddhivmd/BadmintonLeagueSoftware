@@ -15,6 +15,7 @@ export const PUBLIC_PLAYER = {
   gender: true,
   skillLevel: true,
   city: true,
+  profile: true,
 } as const satisfies Prisma.PlayerSelect;
 
 /**
@@ -137,9 +138,11 @@ export class LiveStateService {
       },
       version: auction.liveVersion,
       serverTime: new Date().toISOString(),
-      timerEndsAt: auction.timerEndsAt,
-      paused: auction.pausedRemainingMs !== null,
-      pausedRemainingMs: auction.pausedRemainingMs,
+      roomBidding: auction.roomBidding,
+      // Room bidding has no clock, so there is nothing to count down or pause.
+      timerEndsAt: auction.roomBidding ? null : auction.timerEndsAt,
+      paused: !auction.roomBidding && auction.pausedRemainingMs !== null,
+      pausedRemainingMs: auction.roomBidding ? null : auction.pausedRemainingMs,
       countdownSeconds: auction.countdownSeconds,
       extensionSeconds: auction.extensionSeconds,
       poolRemaining,

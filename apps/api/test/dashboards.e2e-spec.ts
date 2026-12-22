@@ -4,6 +4,7 @@ import { addOwner, api, createTestApp, createUser, type TestUser } from './helpe
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const RULES = {
+  roomBidding: false,
   expectedOwners: 2,
   expectedPlayers: 4,
   expectedElite: 1,
@@ -86,6 +87,67 @@ describe('Dashboards, squads and the big screen', () => {
         await dropped;
       } finally {
         screen.disconnect();
+      }
+    });
+  });
+
+  describe('team links', () => {
+    type Link = { ownerId: string; url: string | null };
+    const tokenOf = (links: Link[], ownerId: string) => links.find((l) => l.ownerId === ownerId)!.url!.split('/').pop()!;
+
+    it('are managed by admins, are view only and never leak', async () => {
+      const path = `/auctions/${auctionId}/team-links`;
+      await api(app).get(path).expect(401);
+      for (const user of [auctioneer, a.user]) {
+        await api(app, user).get(path).expect(403);
+        await api(app, user).post(path).expect(403);
+        await api(app, user).post(`/auctions/${auctionId}/owners/${a.owner.id}/team-link`).expect(403);
+      }
+      const links = (await api(app, admin).post(path).expect(200)).body.data as Link[];
+      expect(links).toHaveLength(2);
+      const tokenA = tokenOf(links, a.owner.id);
+      const tokenB = tokenOf(links, b.owner.id);
+      expect(tokenA).not.toBe(tokenB);
+      // Creating again keeps the links already sent out.
+      expect((await api(app, admin).post(path).expect(200)).body.data).toEqual(links);
+
+      const view = await api(app).get(`/team/${tokenA}`).expect(200);
+      expect(view.body.data).toMatchObject({ ownerId: a.owner.id, snapshot: { auctionId } });
+      expect(JSON.stringify(view.body)).not.toMatch(/70001|@|viewToken|"mobile"|"notes"/);
+      for (const user of [admin, auctioneer, a.user, b.user]) {
+        const owners = await api(app, user).get(`/auctions/${auctionId}/owners`).expect(200);
+        expect(JSON.stringify(owners.body)).not.toMatch(/viewToken/);
+        expect(JSON.stringify(owners.body)).not.toContain(tokenA);
+      }
+      // The secret is not a login and not a big-screen link.
+      await api(app).get(`/display/${tokenA}`).expect(404);
+      await api(app).get(`/auctions/${auctionId}/live`).set('authorization', `Bearer ${tokenA}`).expect(401);
+      await api(app).get('/team/nope').expect(404);
+
+      const next = (await api(app, admin).post(`/auctions/${auctionId}/owners/${a.owner.id}/team-link`).expect(200)).body.data as Link[];
+      await api(app).get(`/team/${tokenA}`).expect(404);
+      await api(app).get(`/team/${tokenOf(next, a.owner.id)}`).expect(200);
+      await api(app, admin).delete(`/auctions/${auctionId}/owners/${a.owner.id}/team-link`).expect(200);
+      await api(app).get(`/team/${tokenOf(next, a.owner.id)}`).expect(404);
+      await api(app).get(`/team/${tokenB}`).expect(200);
+    });
+
+    it('stream over the socket and are cut off when replaced', async () => {
+      const links = (await api(app, admin).post(`/auctions/${auctionId}/team-links`).expect(200)).body.data as Link[];
+      const port = (app.getHttpServer().address() as { port: number }).port;
+      const open = (ownerId: string): Socket => io(`http://127.0.0.1:${port}/live`, { auth: { teamToken: tokenOf(links, ownerId) }, transports: ['websocket'], forceNew: true });
+      const [sa, sb] = [open(a.owner.id), open(b.owner.id)];
+      try {
+        for (const s of [sa, sb]) expect(await s.emitWithAck('join', { auctionId })).toMatchObject({ ok: true, data: { auctionId } });
+        // Changing the big-screen link leaves team links alone.
+        await api(app, admin).post(`/auctions/${auctionId}/display-link`).expect(200);
+        const dropped = new Promise<void>((resolve) => sa.once('disconnect', () => resolve()));
+        await api(app, admin).post(`/auctions/${auctionId}/owners/${a.owner.id}/team-link`).expect(200);
+        await dropped;
+        expect(sb.connected).toBe(true);
+      } finally {
+        sa.disconnect();
+        sb.disconnect();
       }
     });
   });

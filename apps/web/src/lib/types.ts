@@ -52,6 +52,8 @@ export interface AuctionSettings {
   enforcePurseReserve: boolean
   unsoldSecondRound: boolean
   mode: AuctionMode
+  /** true: owners bid aloud and staff enter the bids (no clock). false: owners bid on their own devices. */
+  roomBidding: boolean
   autoPairing: boolean
   registrationFee: number
 }
@@ -104,6 +106,7 @@ export interface Player {
   soldPrice: number | null
   soldAt: string | null
   soldTo?: { id: string; teamName: string } | null
+  profile?: PlayerProfile | null
 }
 
 export interface Check {
@@ -152,6 +155,18 @@ export interface StaffUser {
   lastLoginAt: string | null
 }
 
+/** Optional public playing details; any field may be missing. */
+export interface PlayerProfile {
+  club?: string
+  age?: number
+  hand?: string
+  plays?: string[]
+  rank?: number
+  record?: string
+  lastPrice?: number
+  season?: string
+}
+
 export interface LivePlayer {
   id: string
   number: number
@@ -162,6 +177,7 @@ export interface LivePlayer {
   gender: Gender | null
   skillLevel: SkillLevel | null
   city: string | null
+  profile?: PlayerProfile | null
 }
 
 export interface LiveTeam {
@@ -190,6 +206,7 @@ export interface LiveSnapshot {
   availableByCategory: { elite: number; normal: number }
   version: number
   serverTime: string
+  roomBidding: boolean
   timerEndsAt: string | null
   paused: boolean
   pausedRemainingMs: number | null
@@ -274,6 +291,8 @@ export interface DisplayData {
   venue: string | null
   snapshot: LiveSnapshot
   squads: Squads
+  /** Set for a team link: whose view it is. */
+  ownerId?: string
 }
 
 export interface Pair {

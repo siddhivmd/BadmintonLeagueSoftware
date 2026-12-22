@@ -6,6 +6,7 @@ type Team = { ownerId: string; balance: number; players: number; pairs: number }
 
 /** 2 owners take turns; 6 players (2 Elite, 4 Normal), squads of 3, one pair per team. */
 const RULES = {
+  roomBidding: false,
   mode: 'OWNERS_CHOOSE',
   expectedOwners: 2,
   expectedPlayers: 6,

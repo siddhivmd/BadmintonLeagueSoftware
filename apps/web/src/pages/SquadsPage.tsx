@@ -18,7 +18,7 @@ export function SquadsPage() {
   const { summary, teams } = squads.data
   return (
     <div className="space-y-6">
-      <PageHeader title="Squads" description={`${summary.sold} players sold · ${money(summary.spent)} spent across ${teams.length} teams`} />
+      <PageHeader title="All teams" description={`${summary.sold} players sold · ${money(summary.spent)} spent across ${teams.length} teams`} />
       {teams.length === 0 ? <EmptyState title="No teams yet" /> : <SquadGrid squads={squads.data} highlightOwnerId={mine} />}
     </div>
   )

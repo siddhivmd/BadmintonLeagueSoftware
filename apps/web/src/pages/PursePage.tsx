@@ -61,7 +61,7 @@ export function PursePage() {
       ) : (
         <Card className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-500 dark:bg-slate-800/50">
               <tr className="border-b border-slate-200 dark:border-slate-800">
                 <th className="px-4 py-3">When</th>
                 {isStaff && <th className="px-4 py-3">Team</th>}
@@ -87,7 +87,7 @@ export function PursePage() {
                     )}
                     {t.reason && t.type !== 'OPENING' && <span className="block text-xs text-slate-500">{t.reason}</span>}
                   </td>
-                  <td className={cn('px-4 py-3 text-right tabular-nums', t.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-brand-700 dark:text-brand-300')}>
+                  <td className={cn('px-4 py-3 text-right tabular-nums', t.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-300')}>
                     {t.amount > 0 ? '+' : '−'}
                     {money(Math.abs(t.amount))}
                   </td>
